@@ -25,7 +25,7 @@ A full, playable port of the 2003 console classic running natively at **480×272
 - **PSP:** PSP-2000, PSP-3000, PSP Go, or PSP Street running custom firmware (**ARK-4 / ARK-5 recommended**) with **Use Extra Memory** enabled (required for 64 MiB RAM + 4 MiB eDRAM), plus **~1.2 GiB free** on Memory Stick — or **PPSSPP**. *(PSP-1000 is not supported due to 32 MiB RAM.)*
 - **Game disc image:** Your own **PS2 USA ISO (`SLUS-20680`)** of *SpongeBob SquarePants: Battle for Bikini Bottom*. *(GameCube and PAL/other region ISOs are not supported.)*
 - **PC (for conversion):** Windows, Linux, or macOS with **Python 3.10+** *(or the portable Windows release ZIP)*.
-- **Optional:** **`ffmpeg`** on `PATH` (or bundled in `bin/`) to convert the 9 FMV cutscenes. Without `ffmpeg`, FMVs are skipped automatically and the game remains fully playable.
+- **Optional:** **`ffmpeg`** on `PATH` (or placed in a `bin/` folder next to the launcher) to convert the 9 FMV cutscenes. Without `ffmpeg`, FMVs are skipped automatically and the game remains fully playable.
 
 ---
 

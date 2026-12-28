@@ -322,6 +322,9 @@ html, body {
   gap: 12px;
   margin-bottom: 12px;
 }
+.step-head-compact {
+  align-items: center;
+}
 
 .step-num {
   flex-shrink: 0;
