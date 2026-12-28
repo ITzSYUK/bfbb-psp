@@ -15,7 +15,7 @@ A full, playable port of the 2003 console classic running natively at **480×272
 - **Media Engine audio & hardware FMV** — resident ME ADPCM audio offloading and all **9/9 FMV cutscenes** decoded on the PSP hardware JPEG engine (`sceJpeg`).
 - **Two virtual Memory Cards** — crash-safe saves in `ms0:/PSP/SAVEDATA/` (`BFBBPSP` / `BFBBPSP2`) with full sleep/resume support.
 - **Silent Player Mode by default** — no `diagnostic.log` or `frames.csv` files are created unless you opt in with `diagnostics.txt`.
-- **Built-in Quick Menu (`L + R + SELECT`)** — live FPS overlay (`OFF / COMPACT / DETAILED` + corner), `30 / 60 FPS` cap, draw-distance presets (`LOW 60m` → `ULTRA+ 230m` / `ORIGINAL`), adaptive draw distance, Cruise Bubble button & Y-axis invert, soft sneak analog curve, and persistent `quickmenu.cfg` settings.
+- **Built-in Quick Menu (`L + R + SELECT`)** — live FPS overlay (`OFF / COMPACT / DETAILED` + corner), `30 / 60 FPS` cap, draw-distance presets (`LOW 60m` → `ULTRA+ 230m` / `ORIGINAL`), adaptive draw distance, Cruise Bubble button & Y-axis invert, soft sneak analog curve, runtime `ENGLISH / RUSSIAN` language toggle (when `ru_loc.bin` is present), and persistent `quickmenu.cfg` settings.
 - **BFBB PSP Builder** — zero-dependency local web converter (**EN / RU**) that turns your PS2 ISO into a ready-to-copy PSP folder with one click.
 
 ---
@@ -120,6 +120,16 @@ python3 tools/convert_hip_psp.py --ps2-iso "/path/to/BFBB_USA.iso" --out-dir "./
 
 python3 tools/convert_fmv_psp.py --from-ps2-iso "/path/to/BFBB_USA.iso" --out-dir "./out/FMV"
 ```
+
+### Optional Russian Localization (`ru_loc.bin`)
+
+The engine includes built-in runtime Cyrillic font support and an `ENGLISH / RUSSIAN` language toggle in the Quick Menu (`L + R + SELECT`, defaulting to English on first boot). No copyrighted translation data is included in this repository. To build your own `ru_loc.bin` (`RLOC v3`) pack from your PS2 USA ISO and a Russian PS2 ViT Co ISO:
+
+```bash
+python3 tools/build_ru_loc.py --en-iso "/path/to/BFBB_USA.iso" --ru-iso "/path/to/BFBB_RU.iso" --out-dir "./out"
+```
+
+Place the generated `ru_loc.bin` next to `EBOOT.PBP` on your PSP and switch **Language** in the Quick Menu.
 
 ---
 

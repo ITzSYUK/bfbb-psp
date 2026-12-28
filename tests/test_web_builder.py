@@ -147,6 +147,7 @@ class WebBuilderUnitTests(unittest.TestCase):
                     "rocket_btn": "select",
                     "rocket_y": "inverted",
                     "stick": "linear",
+                    "language": "ru",
                 },
                 dev_opts={
                     "diagnostics": True,
@@ -168,6 +169,7 @@ class WebBuilderUnitTests(unittest.TestCase):
             self.assertIn("rocket_btn=select\n", cfg)
             self.assertIn("rocket_y=inverted\n", cfg)
             self.assertIn("stick=linear\n", cfg)
+            self.assertIn("language=ru\n", cfg)
             self.assertEqual((out / "drawdistance.txt").read_text(encoding="utf-8"), "120-150\n")
 
             # Now switch back to Player Mode: ALL dev markers must be removed,

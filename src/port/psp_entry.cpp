@@ -17,6 +17,7 @@
 #include "psp_mipmaps.h"
 #include "psp_me_mist.h"
 #include "psp_edram.h"
+#include "psp_localization.h"
 
 extern "C" {
 #include "platform.h"
@@ -900,6 +901,7 @@ __attribute__((optimize("Os"))) int main(int argc, char** argv)
         fclose(distance_file);
     }
     psp_gu_set_draw_distance_range(draw_distance_min, draw_distance_max);
+    psp_loc_init();
     psp_quick_menu_init(draw_distance_min, draw_distance_max);
     if (draw_distance_max > draw_distance_min + 0.01f)
         platform_log("DrawDistance: configured=%.1f..%.1f (adaptive adventure worlds)",

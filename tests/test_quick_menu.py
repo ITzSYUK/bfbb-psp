@@ -197,6 +197,15 @@ int main() {
     assert(qm.handle_input(PSP_QM_BTN_RIGHT, 0.0f, 0.0f, t, &out_btn, &draw_changed, &flush_save));
     assert(!qm.stick_soft && qm.dirty_cfg);
 
+    // Move down to Language and toggle it, then Reset Defaults wraps to item 0.
+    qm.language_available = true;
+    t += 20000ULL;
+    assert(qm.handle_input(PSP_QM_BTN_DOWN, 0.0f, 0.0f, t, &out_btn, &draw_changed, &flush_save));
+    assert(qm.selected == PSP_QM_ITEM_LANGUAGE);
+    t += 20000ULL;
+    assert(qm.handle_input(PSP_QM_BTN_RIGHT, 0.0f, 0.0f, t, &out_btn, &draw_changed, &flush_save));
+    assert(qm.language_ru && qm.dirty_cfg);
+
     // Reset Defaults is the last menu item (no Close Menu row); pressing DOWN wraps to item 0.
     t += 20000ULL;
     assert(qm.handle_input(PSP_QM_BTN_DOWN, 0.0f, 0.0f, t, &out_btn, &draw_changed, &flush_save));

@@ -68,6 +68,7 @@ VALID_FPS_CAPS = {30, 60}
 VALID_ROCKET_BTNS = {"d-down", "d-up", "select", "l"}
 VALID_ROCKET_Y = {"normal", "inverted"}
 VALID_STICKS = {"soft", "linear"}
+VALID_LANGUAGES = {"en", "ru"}
 VALID_EDRAM_MODES = {"auto", "4mb", "2mb"}
 
 DEV_MARKER_FILES = (
@@ -440,6 +441,9 @@ def build_quickmenu_cfg(opts: dict[str, Any]) -> tuple[str, str]:
     stick = str(opts.get("stick", "soft")).lower()
     if stick not in VALID_STICKS:
         stick = "soft"
+    language = str(opts.get("language", "en")).lower()
+    if language not in VALID_LANGUAGES:
+        language = "en"
     adaptive = bool(opts.get("adaptive", True))
 
     draw_original = bool(opts.get("draw_original", False))
@@ -467,6 +471,7 @@ def build_quickmenu_cfg(opts: dict[str, Any]) -> tuple[str, str]:
         f"rocket_btn={rocket_btn}\n"
         f"rocket_y={rocket_y}\n"
         f"stick={stick}\n"
+        f"language={language}\n"
     )
     if dist_val <= 0:
         dd_txt = "original\n"
@@ -807,6 +812,9 @@ class BuildManager:
                 info_src = eboot_src.parent / "build-info.json"
                 if info_src.is_file():
                     shutil.copy2(info_src, out_dir / "build-info.json")
+                ru_loc_src = eboot_src.parent / "ru_loc.bin"
+                if ru_loc_src.is_file():
+                    shutil.copy2(ru_loc_src, out_dir / "ru_loc.bin")
                 self._update(stage="configs", progress=80.0, current_file="quickmenu.cfg")
                 written_cfgs = write_runtime_configs(
                     out_dir, dev_mode=dev_mode, quickmenu=quickmenu, dev_opts=dev_opts
@@ -1086,6 +1094,9 @@ class BuildManager:
             info_src = eboot_src.parent / "build-info.json"
             if info_src.is_file():
                 shutil.copy2(info_src, out_dir / "build-info.json")
+            ru_loc_src = eboot_src.parent / "ru_loc.bin"
+            if ru_loc_src.is_file():
+                shutil.copy2(ru_loc_src, out_dir / "ru_loc.bin")
 
             # Stage 5: Write runtime config files
             self._update(

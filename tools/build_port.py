@@ -1143,6 +1143,8 @@ def normalize_source_text(rel_posix: str, txt: str) -> str:
                           "this->xf.width = this->font.w * psp_ui::uniform_scale_x;", 1)
         txt = txt.replace("this->xf.width = a;", "this->xf.width = a * psp_ui::uniform_scale_x;", 1)
     elif rel_posix == "src/SB/Core/x/xFont.cpp":
+        if '#include "psp_localization.h"' not in txt:
+            txt = txt.replace('#include "xFont.h"', '#include "xFont.h"\n#include "psp_localization.h"', 1)
         if "#define TL_CACHE_COUNT 1" in txt:
             txt = txt.replace("#define TL_CACHE_COUNT 1", "#define TL_CACHE_COUNT 6", 1)
         # Fix retail typo (RwRenderStateSet instead of Get for ZTESTENABLE).
@@ -1153,6 +1155,65 @@ def normalize_source_text(rel_posix: str, txt: str) -> str:
             "    RwRenderStateGet(rwRENDERSTATEZTESTENABLE, (void*)&oldrs.ztestenable);",
             1,
         )
+        # Expand font glyph tables from 127 to 255 so full Latin + CP1251 Cyrillic coexist cleanly.
+        txt = txt.replace("        U8 char_set[128]; // 0x14", "        U8 char_set[256]; // 0x14", 1)
+        txt = txt.replace("        } char_pos[127]; // 0x94", "        } char_pos[255]; // 0x94", 1)
+        txt = txt.replace("        basic_rect<F32> tex_bounds[127];", "        basic_rect<F32> tex_bounds[255];", 1)
+        txt = txt.replace("        basic_rect<F32> bounds[127];", "        basic_rect<F32> bounds[255];", 1)
+        txt = txt.replace("        xVec2 dstfrac[127];", "        xVec2 dstfrac[255];", 1)
+        # Map lowercase CP1251 Cyrillic -> uppercase for uppercase-only fonts (font1_sb, flag 0x1).
+        old_case_map = (
+            "            if ((a.flags & 0x1) && c >= 'A' && c <= 'Z')\n"
+            "            {\n"
+            "                fd.char_index[c + 0x20] = i;\n"
+            "            }\n"
+            "            else if ((a.flags & 0x2) && c >= 'a' && c <= 'z')\n"
+            "            {\n"
+            "                fd.char_index[c - 0x20] = i;\n"
+            "            }"
+        )
+        new_case_map = (
+            "            if ((a.flags & 0x1) && c >= 'A' && c <= 'Z')\n"
+            "            {\n"
+            "                fd.char_index[c + 0x20] = i;\n"
+            "            }\n"
+            "            else if ((a.flags & 0x1) && (U8)c >= 0xC0u && (U8)c <= 0xDFu)\n"
+            "            {\n"
+            "                fd.char_index[(U8)c + 0x20u] = i;\n"
+            "            }\n"
+            "            else if ((a.flags & 0x1) && (U8)c == 0xA8u)\n"
+            "            {\n"
+            "                fd.char_index[0xB8u] = i;\n"
+            "            }\n"
+            "            else if ((a.flags & 0x2) && c >= 'a' && c <= 'z')\n"
+            "            {\n"
+            "                fd.char_index[c - 0x20] = i;\n"
+            "            }\n"
+            "            else if ((a.flags & 0x2) && (U8)c >= 0xE0u)\n"
+            "            {\n"
+            "                fd.char_index[(U8)c - 0x20u] = i;\n"
+            "            }\n"
+            "            else if ((a.flags & 0x2) && (U8)c == 0xB8u)\n"
+            "            {\n"
+            "                fd.char_index[0xA8u] = i;\n"
+            "            }"
+        )
+        txt = txt.replace(old_case_map, new_case_map, 1)
+        # Apply optional Cyrillic font atlas overrides from ru_loc.bin before reset_font_spacing().
+        old_font_lookup = "        xSTFindAsset(default_font_assets[i].tex_id, NULL);"
+        new_font_lookup = (
+            "        void* psp_font_tex = xSTFindAsset(default_font_assets[i].tex_id, NULL);\n"
+            "        if (i <= 1 && psp_font_tex && psp_loc_apply_font_texture(default_font_assets[i].tex_id, psp_font_tex))\n"
+            "        {\n"
+            "            size_t base_len = 0;\n"
+            "            while (base_len < 255u && default_font_assets[i].char_set[base_len] != 0u) ++base_len;\n"
+            "            size_t added = (i == 0)\n"
+            "                ? psp_loc_font1_extra_charset(&default_font_assets[i].char_set[base_len], 255u - base_len)\n"
+            "                : psp_loc_font_sb_extra_charset(&default_font_assets[i].char_set[base_len], 255u - base_len);\n"
+            "            default_font_assets[i].char_set[base_len + added] = 0u;\n"
+            "        }"
+        )
+        txt = txt.replace(old_font_lookup, new_font_lookup, 1)
     elif rel_posix == "src/SB/Game/zHud.cpp":
         txt = txt.replace('#include "zHud.h"', '#include "zHud.h"\n#include "psp_ui_layout.h"', 1)
         txt = txt.replace(
@@ -2325,6 +2386,13 @@ def normalize_source_text(rel_posix: str, txt: str) -> str:
             1,
         )
     elif rel_posix == "src/SB/Game/zSaveLoad.cpp":
+        if '#include "psp_localization.h"' not in txt:
+            txt = txt.replace('#include "zSaveLoad.h"', '#include "zSaveLoad.h"\n#include "psp_localization.h"', 1)
+        txt = txt.replace(
+            "        strcpy(build_txt, SAVE_LOAD_CORRUPT_LABEL);",
+            "        strcpy(build_txt, psp_loc_sys_corrupt_save());",
+            1,
+        )
         # Allow HOME exit while inside Save/Load prompts or loops so PSP never hangs on "Please wait...".
         if "psp_port_should_exit()" not in txt:
             txt = txt.replace(
@@ -2334,6 +2402,22 @@ def normalize_source_text(rel_posix: str, txt: str) -> str:
             )
             txt = txt.replace("while (state != 6)", "while (state != 6 && !psp_port_should_exit())")
             txt = txt.replace("while (zSaveLoad_CardCount() == 0)", "while (zSaveLoad_CardCount() == 0 && !psp_port_should_exit())")
+    elif rel_posix == "src/SB/Game/zVar.cpp":
+        if '#include "psp_localization.h"' not in txt:
+            txt = txt.replace('#include "zVar.h"', '#include "zVar.h"\n#include "psp_localization.h"', 1)
+        txt = txt.replace('strcpy(buffer, "A or B");', 'strcpy(buffer, psp_loc_sys_a_or_b());', 1)
+        txt = txt.replace('sprintf(buffer, "Empty");', 'sprintf(buffer, "%s", psp_loc_sys_empty());', 1)
+        old_mc_access = (
+            "        static char* state_text[4] =\n"
+            "        {\n"
+            '            "Accessing",\n'
+            '            "Loading data",\n'
+            '            "Saving data",\n'
+            '            "Formatting memory card"\n'
+            "        };\n"
+            "        return state_text[zSaveLoad_getMCAccessType()];"
+        )
+        txt = txt.replace(old_mc_access, "        return (char*)psp_loc_sys_mc_access(zSaveLoad_getMCAccessType());", 1)
     elif rel_posix == "src/SB/Game/zEntSimpleObj.cpp":
         if "psp_prop_use_early_lod" not in txt:
             txt = txt.replace("\r\n", "\n")
@@ -4015,6 +4099,42 @@ def normalize_source_text(rel_posix: str, txt: str) -> str:
         txt = txt.replace("_tagTRCPadInfo gTrcPad[];", "extern _tagTRCPadInfo gTrcPad[4];")
         txt = txt.replace("_tagTRCState gTrcDisk[];", "extern _tagTRCState gTrcDisk[2];")
     elif rel_posix == "src/SB/Core/x/xstransvc.cpp":
+        if '#include "psp_localization.h"' not in txt:
+            txt = txt.replace('#include "xstransvc.h"', '#include "xstransvc.h"\n#include "psp_localization.h"', 1)
+        old_find_ok = (
+            "            else\n"
+            "            {\n"
+            "                if (size != NULL)\n"
+            "                {\n"
+            "                    *size = g_pkrf->GetAssetSize(sdata->spkg, aid);\n"
+            "                }\n"
+            "            }\n"
+            "            break;"
+        )
+        new_find_ok = (
+            "            else\n"
+            "            {\n"
+            "                uint32_t loc_sz = 0;\n"
+            "                void* loc_mem = psp_loc_override_text_asset(sdata->scnid, aid, &loc_sz);\n"
+            "                if (loc_mem != NULL)\n"
+            "                {\n"
+            "                    st_PKR_ASSET_TOCINFO loc_ti;\n"
+            "                    if (g_pkrf->GetAssetInfo(sdata->spkg, aid, &loc_ti) && loc_ti.typeref &&\n"
+            "                        loc_ti.typeref->typetag == 'TEXT')\n"
+            "                    {\n"
+            "                        memloc = loc_mem;\n"
+            "                        if (size != NULL) *size = loc_sz;\n"
+            "                        break;\n"
+            "                    }\n"
+            "                }\n"
+            "                if (size != NULL)\n"
+            "                {\n"
+            "                    *size = g_pkrf->GetAssetSize(sdata->spkg, aid);\n"
+            "                }\n"
+            "            }\n"
+            "            break;"
+        )
+        txt = txt.replace(old_find_ok, new_find_ok, 1)
         # Stripped audio has no playable payload, but its TOC still supplies the
         # SNDS/SND type required by dialogue parsing and virtual voice timing.
         if "S32 xSTGetAssetInfo(U32 aid," in txt:
@@ -5361,7 +5481,7 @@ def link_port_eboot(
         else ["-O0", "-fno-asynchronous-unwind-tables"]
     )
     hot_port_files = {"rw/rw_gu.cpp", "rw/rw_collision.cpp", "Core/psp/iCollide.cpp", "Core/psp/iModel.cpp"}
-    cold_port_files = {"rw/rw_stream.cpp", "rw/psp_quick_menu_gu.cpp", "Core/psp/isavegame.cpp", "Core/psp/iFMV.cpp"}
+    cold_port_files = {"rw/rw_stream.cpp", "rw/psp_quick_menu_gu.cpp", "Core/psp/isavegame.cpp", "Core/psp/iFMV.cpp", "Core/psp/psp_localization.cpp"}
     obj_tag = f"{mode}-lto" if use_lto else mode
     obj_dir = paths["stage"] / "obj" / obj_tag / "port"
     obj_dir.mkdir(parents=True, exist_ok=True)

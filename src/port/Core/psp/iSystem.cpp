@@ -1,4 +1,5 @@
 #include "iSystem.h"
+#include "psp_localization.h"
 #include "iFile.h"
 #include "iMemMgr.h"
 #include "iTime.h"
@@ -209,6 +210,7 @@ void iSystemInit(U32 options)
     xDebugInit();
     xMemInit();
     iFileInit();
+    psp_loc_init();
     iTimeInit();
     xPadInit();
     xSndInit();
@@ -245,6 +247,7 @@ void iSystemExit()
     xMemExit();
     psp_rw_shutdown_engine();
     rw_release_remaining();
+    psp_loc_shutdown();
     psp_scratchpad_shutdown();
     s_system_initialized = false;
     platform_log("iSystemExit: done");

@@ -32,6 +32,7 @@
       lbl_draw_dist: "Draw Distance",
       lbl_overlay: "FPS Overlay",
       lbl_corner: "Overlay Pos",
+      lbl_game_lang: "Game Language",
       lbl_edram: "eDRAM Mode",
       lbl_archive_preset: "Archive Preset",
       lbl_custom_archives: "Custom Archive Subset (optional)",
@@ -132,6 +133,7 @@
       lbl_draw_dist: "Дальность прорисовки",
       lbl_overlay: "FPS-оверлей",
       lbl_corner: "Позиция оверлея",
+      lbl_game_lang: "Язык игры",
       lbl_edram: "Режим eDRAM",
       lbl_archive_preset: "Набор архивов",
       lbl_custom_archives: "Свой список архивов (необязательно)",
@@ -539,6 +541,7 @@
         stick: $("qm-stick").value,
         overlay: $("qm-overlay").value,
         corner: $("qm-corner").value,
+        language: $("qm-language").value,
       },
       dev_options: {
         diagnostics: $("dev-diagnostics").checked,

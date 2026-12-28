@@ -208,6 +208,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=float, default=45.0, help="Timeout seconds in --smoke mode")
     parser.add_argument("--data-dir", type=Path, default=None, help="Directory with converted PSP HIP/HOP + SB.INI")
     parser.add_argument("--fmv-dir", type=Path, default=None, help="Optional directory with PMJ1 .pmj files to stage into FMV/")
+    parser.add_argument("--ru-loc", type=Path, default=None, help="Optional ru_loc.bin Russian localization bundle to stage beside EBOOT.PBP")
+    parser.add_argument("--lang", choices=("en", "ru"), default=None, help="Pre-seed quickmenu.cfg with language=en or language=ru")
     parser.add_argument("--fmv-shot", action="store_true", help="Enable fmvshot.txt to dump one decoded TGA/PNG per played FMV")
     parser.add_argument("--no-data", action="store_true", help="Run without HIP/HOP data (Stage 1 fallback check)")
     parser.add_argument("--graphics", choices=("directx11", "opengl", "vulkan", "software"), default="directx11",
@@ -363,6 +365,14 @@ def main(argv: list[str] | None = None) -> int:
         for p in sorted(args.fmv_dir.glob("*.pmj")):
             link_or_copy(p, fmv_dst / p.name)
             staged_files.append(f"FMV/{p.name}")
+    if args.ru_loc is not None:
+        if not args.ru_loc.is_file():
+            print(f"ERROR: --ru-loc not found: {args.ru_loc}", file=sys.stderr)
+            return 2
+        link_or_copy(args.ru_loc, game / "ru_loc.bin")
+        staged_files.append("ru_loc.bin")
+    if args.lang is not None:
+        (game / "quickmenu.cfg").write_text(f"language={args.lang}\n", encoding="utf-8")
 
     cmd = [
         str(executable),

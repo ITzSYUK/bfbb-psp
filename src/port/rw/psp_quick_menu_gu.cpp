@@ -1,4 +1,5 @@
 #include "psp_quick_menu.h"
+#include "psp_localization.h"
 #include "psp_cache_handoff.h"
 #include "rw_psp_internal.h"
 
@@ -720,9 +721,9 @@ static void draw_quick_menu()
     if (!s_qm.open) return;
 
     const int x0 = 54;
-    const int y0 = 10;
+    const int y0 = 5;
     const int w = 372;
-    const int h = 252;
+    const int h = 262;
 
     const float t_sec = (float)((s_qm.anim_us - s_qm.opened_at_us) & 0x3FFFFFFFULL) * 0.000001f;
 
@@ -791,7 +792,7 @@ static void draw_quick_menu()
     ui_draw_text_pass(title_x - 1, title_y + 1, title, ui_rgba(8, 28, 58, 190), 2, 8);
     ui_draw_text_pass(title_x, title_y, title, ui_rgba(255, 232, 62, 255), 2, 8);
 
-    // 4. Menu rows (10 interactive rows).
+    // 4. Menu rows (11 interactive rows).
     static const char* kLabels[PSP_QM_ITEM_COUNT] = {
         "FPS Overlay",
         "Overlay Pos",
@@ -802,14 +803,15 @@ static void draw_quick_menu()
         "Rocket Btn",
         "Rocket Y",
         "Stick Curve",
+        "Language",
         "Reset Defaults"
     };
 
     const int row_x = x0 + 14;
     const int row_w = w - 28;
-    const int row_h = 15;
-    const int rows_y0 = y0 + 40;
-    const int row_pitch = 16;
+    const int row_h = 14;
+    const int rows_y0 = y0 + 38;
+    const int row_pitch = 15;
 
     for (int i = 0; i < PSP_QM_ITEM_COUNT; ++i)
     {
@@ -832,7 +834,7 @@ static void draw_quick_menu()
         }
 
         const uint32_t label_col = sel ? ui_rgba(255, 244, 112, 255) : ui_rgba(226, 246, 255, 245);
-        ui_text(row_x + 22, ry + 4, kLabels[i], label_col, 1, 8);
+        ui_text(row_x + 22, ry + 3, kLabels[i], label_col, 1, 8);
 
         const int val_x = row_x + 160;
         const int val_w = row_w - 168;
@@ -844,9 +846,9 @@ static void draw_quick_menu()
             uint32_t vcol = (s_qm.overlay_mode == PSP_OVERLAY_OFF)
                                 ? ui_rgba(176, 214, 236, 240)
                                 : ui_rgba(112, 255, 148, 255);
-            ui_text(val_x, ry + 4, "<", arrow_col, 1, 8);
-            ui_text_centered(val_x + 10, val_w - 20, ry + 4, name, vcol, 1, 8);
-            ui_text(val_x + val_w - 8, ry + 4, ">", arrow_col, 1, 8);
+            ui_text(val_x, ry + 3, "<", arrow_col, 1, 8);
+            ui_text_centered(val_x + 10, val_w - 20, ry + 3, name, vcol, 1, 8);
+            ui_text(val_x + val_w - 8, ry + 3, ">", arrow_col, 1, 8);
         }
         else if (i == PSP_QM_ITEM_CORNER)
         {
@@ -854,9 +856,9 @@ static void draw_quick_menu()
             const uint32_t vcol = (s_qm.overlay_mode == PSP_OVERLAY_OFF)
                                       ? ui_rgba(150, 190, 214, 210)
                                       : ui_rgba(242, 252, 255, 255);
-            ui_text(val_x, ry + 4, "<", arrow_col, 1, 8);
-            ui_text_centered(val_x + 10, val_w - 20, ry + 4, name, vcol, 1, 8);
-            ui_text(val_x + val_w - 8, ry + 4, ">", arrow_col, 1, 8);
+            ui_text(val_x, ry + 3, "<", arrow_col, 1, 8);
+            ui_text_centered(val_x + 10, val_w - 20, ry + 3, name, vcol, 1, 8);
+            ui_text(val_x + val_w - 8, ry + 3, ">", arrow_col, 1, 8);
         }
         else if (i == PSP_QM_ITEM_FPS_CAP)
         {
@@ -864,9 +866,9 @@ static void draw_quick_menu()
             const uint32_t vcol = (s_qm.fps_cap <= 30)
                                       ? ui_rgba(255, 224, 96, 255)
                                       : ui_rgba(112, 255, 168, 255);
-            ui_text(val_x, ry + 4, "<", arrow_col, 1, 8);
-            ui_text_centered(val_x + 10, val_w - 20, ry + 4, name, vcol, 1, 8);
-            ui_text(val_x + val_w - 8, ry + 4, ">", arrow_col, 1, 8);
+            ui_text(val_x, ry + 3, "<", arrow_col, 1, 8);
+            ui_text_centered(val_x + 10, val_w - 20, ry + 3, name, vcol, 1, 8);
+            ui_text(val_x + val_w - 8, ry + 3, ">", arrow_col, 1, 8);
         }
         else if (i == PSP_QM_ITEM_PRESET)
         {
@@ -874,9 +876,9 @@ static void draw_quick_menu()
             const uint32_t vcol = (s_qm.preset_id == PSP_PRESET_ORIGINAL)
                                       ? ui_rgba(108, 248, 216, 255)
                                       : ui_rgba(255, 236, 128, 255);
-            ui_text(val_x, ry + 4, "<", arrow_col, 1, 8);
-            ui_text_centered(val_x + 10, val_w - 20, ry + 4, name, vcol, 1, 8);
-            ui_text(val_x + val_w - 8, ry + 4, ">", arrow_col, 1, 8);
+            ui_text(val_x, ry + 3, "<", arrow_col, 1, 8);
+            ui_text_centered(val_x + 10, val_w - 20, ry + 3, name, vcol, 1, 8);
+            ui_text(val_x + val_w - 8, ry + 3, ">", arrow_col, 1, 8);
         }
         else if (i == PSP_QM_ITEM_ADAPTIVE)
         {
@@ -888,9 +890,9 @@ static void draw_quick_menu()
                 vcol = ui_rgba(112, 255, 148, 255);
             else
                 vcol = ui_rgba(176, 214, 236, 240);
-            ui_text(val_x, ry + 4, "<", arrow_col, 1, 8);
-            ui_text_centered(val_x + 10, val_w - 20, ry + 4, name, vcol, 1, 8);
-            ui_text(val_x + val_w - 8, ry + 4, ">", arrow_col, 1, 8);
+            ui_text(val_x, ry + 3, "<", arrow_col, 1, 8);
+            ui_text_centered(val_x + 10, val_w - 20, ry + 3, name, vcol, 1, 8);
+            ui_text(val_x + val_w - 8, ry + 3, ">", arrow_col, 1, 8);
         }
         else if (i == PSP_QM_ITEM_DISTANCE)
         {
@@ -991,14 +993,26 @@ static void draw_quick_menu()
             const uint32_t vcol = s_qm.stick_soft
                                       ? ui_rgba(112, 255, 168, 255)
                                       : ui_rgba(255, 216, 128, 255);
-            ui_text(val_x, ry + 4, "<", arrow_col, 1, 8);
-            ui_text_centered(val_x + 10, val_w - 20, ry + 4, name, vcol, 1, 8);
-            ui_text(val_x + val_w - 8, ry + 4, ">", arrow_col, 1, 8);
+            ui_text(val_x, ry + 3, "<", arrow_col, 1, 8);
+            ui_text_centered(val_x + 10, val_w - 20, ry + 3, name, vcol, 1, 8);
+            ui_text(val_x + val_w - 8, ry + 3, ">", arrow_col, 1, 8);
+        }
+        else if (i == PSP_QM_ITEM_LANGUAGE)
+        {
+            const bool avail = psp_loc_has_bundle() != 0;
+            s_qm.language_available = avail;
+            const char* name = psp_qm_lang_name(s_qm.language_ru, avail);
+            const uint32_t vcol = !avail
+                                      ? ui_rgba(150, 178, 196, 200)
+                                      : (s_qm.language_ru ? ui_rgba(128, 255, 160, 255) : ui_rgba(170, 238, 255, 255));
+            if (avail) ui_text(val_x, ry + 3, "<", arrow_col, 1, 8);
+            ui_text_centered(val_x + 10, val_w - 20, ry + 3, name, vcol, 1, 8);
+            if (avail) ui_text(val_x + val_w - 8, ry + 3, ">", arrow_col, 1, 8);
         }
         else if (i == PSP_QM_ITEM_RESET)
         {
             const uint32_t bcol = sel ? ui_rgba(255, 224, 108, 255) : ui_rgba(154, 210, 238, 215);
-            ui_text_centered(val_x, val_w, ry + 4, "[X] RESET", bcol, 1, 8);
+            ui_text_centered(val_x, val_w, ry + 3, "[X] RESET", bcol, 1, 8);
         }
     }
 
@@ -1073,13 +1087,23 @@ extern "C" void psp_quick_menu_init(float init_draw_min, float init_draw_max)
         s_qm.parse_cfg(buf);
     }
     psp_gu_set_fps_cap(s_qm.fps_cap);
-    platform_log("QuickMenu: ready hotkey=L+R+SELECT overlay=%s corner=%s fps_cap=%d preset=%s adaptive=%s (%.0f..%.0f)",
+    s_qm.language_available = (psp_loc_has_bundle() != 0);
+    if (s_qm.language_explicit)
+    {
+        psp_loc_set_language(s_qm.language_ru ? PSP_LOC_LANG_RU : PSP_LOC_LANG_EN);
+    }
+    else
+    {
+        s_qm.language_ru = (psp_loc_get_language() == PSP_LOC_LANG_RU);
+    }
+    platform_log("QuickMenu: ready hotkey=L+R+SELECT overlay=%s corner=%s fps_cap=%d preset=%s adaptive=%s (%.0f..%.0f) lang=%s",
                  psp_qm_overlay_name(s_qm.overlay_mode),
                  psp_qm_corner_name(s_qm.overlay_corner),
                  s_qm.fps_cap,
                  psp_qm_preset_name(s_qm.preset_id),
                  psp_qm_adaptive_name(s_qm.adaptive_enabled),
-                 (double)s_qm.draw_min, (double)s_qm.draw_max);
+                 (double)s_qm.draw_min, (double)s_qm.draw_max,
+                 psp_qm_lang_name(s_qm.language_ru, s_qm.language_available));
 }
 
 extern "C" void psp_quick_menu_set_scene(const char* scene_tag, int eligible)
@@ -1148,6 +1172,8 @@ extern "C" int psp_quick_menu_process_pad(uint32_t buttons, float stick_x, float
     const uint64_t now_us = platform_time_us();
     bool draw_changed = false;
     bool flush_save = false;
+    s_qm.language_available = (psp_loc_has_bundle() != 0);
+    const bool prev_lang_ru = s_qm.language_ru;
     const bool was_open = s_qm.open;
     const int prev_fps_cap = s_qm.fps_cap;
     const bool menu_active = s_qm.handle_input(buttons, stick_x, stick_y, now_us,
@@ -1160,6 +1186,10 @@ extern "C" int psp_quick_menu_process_pad(uint32_t buttons, float stick_x, float
     {
         psp_gu_set_fps_cap(s_qm.fps_cap);
         platform_log("QuickMenu: live fps_cap=%d", s_qm.fps_cap);
+    }
+    if (s_qm.language_ru != prev_lang_ru)
+    {
+        psp_loc_set_language(s_qm.language_ru ? PSP_LOC_LANG_RU : PSP_LOC_LANG_EN);
     }
     if (draw_changed)
     {

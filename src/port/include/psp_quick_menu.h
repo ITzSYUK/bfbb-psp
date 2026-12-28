@@ -78,8 +78,9 @@ enum PspQuickMenuItem
     PSP_QM_ITEM_ROCKET_BTN = 6,
     PSP_QM_ITEM_ROCKET_Y   = 7,
     PSP_QM_ITEM_STICK      = 8,
-    PSP_QM_ITEM_RESET      = 9,
-    PSP_QM_ITEM_COUNT      = 10
+    PSP_QM_ITEM_LANGUAGE   = 9,
+    PSP_QM_ITEM_RESET      = 10,
+    PSP_QM_ITEM_COUNT      = 11
 };
 
 struct PspDrawPresetDef
@@ -173,6 +174,17 @@ inline const char* psp_qm_corner_cfg_token(int corner)
     case PSP_CORNER_BOT_RIGHT: return "bot-right";
     default:                   return "top-left";
     }
+}
+
+inline const char* psp_qm_lang_name(bool ru, bool available)
+{
+    if (!available) return "EN (NO PACK)";
+    return ru ? "RUSSIAN" : "ENGLISH";
+}
+
+inline const char* psp_qm_lang_cfg_token(bool ru)
+{
+    return ru ? "ru" : "en";
 }
 
 inline bool psp_qm_ieq(const char* a, const char* b)
@@ -417,6 +429,9 @@ struct PspQuickMenuState
     int rocket_btn;
     bool rocket_y_invert;
     bool stick_soft;
+    bool language_ru;
+    bool language_explicit;
+    bool language_available;
 
     bool open;
     int selected;
@@ -548,6 +563,19 @@ struct PspQuickMenuState
                     rocket_y_invert = psp_qm_parse_rocket_y_token(val, rocket_y_invert);
                 else if (psp_qm_ieq(key, "stick"))
                     stick_soft = psp_qm_parse_stick_token(val, stick_soft);
+                else if (psp_qm_ieq(key, "language") || psp_qm_ieq(key, "lang"))
+                {
+                    if (psp_qm_ieq(val, "ru") || psp_qm_ieq(val, "russian"))
+                    {
+                        language_ru = true;
+                        language_explicit = true;
+                    }
+                    else if (psp_qm_ieq(val, "en") || psp_qm_ieq(val, "english"))
+                    {
+                        language_ru = false;
+                        language_explicit = true;
+                    }
+                }
             }
             else
             {
@@ -559,15 +587,31 @@ struct PspQuickMenuState
     void format_cfg(char* out, size_t cap) const
     {
         if (!out || cap == 0u) return;
-        snprintf(out, cap,
-                 "overlay=%s\ncorner=%s\nfps_cap=%d\nadaptive=%s\nrocket_btn=%s\nrocket_y=%s\nstick=%s\n",
-                 psp_qm_overlay_cfg_token(overlay_mode),
-                 psp_qm_corner_cfg_token(overlay_corner),
-                 fps_cap,
-                 psp_qm_adaptive_cfg_token(adaptive_enabled),
-                 psp_qm_rocket_btn_cfg_token(rocket_btn),
-                 psp_qm_rocket_y_cfg_token(rocket_y_invert),
-                 psp_qm_stick_cfg_token(stick_soft));
+        if (language_explicit || language_available)
+        {
+            snprintf(out, cap,
+                     "overlay=%s\ncorner=%s\nfps_cap=%d\nadaptive=%s\nrocket_btn=%s\nrocket_y=%s\nstick=%s\nlanguage=%s\n",
+                     psp_qm_overlay_cfg_token(overlay_mode),
+                     psp_qm_corner_cfg_token(overlay_corner),
+                     fps_cap,
+                     psp_qm_adaptive_cfg_token(adaptive_enabled),
+                     psp_qm_rocket_btn_cfg_token(rocket_btn),
+                     psp_qm_rocket_y_cfg_token(rocket_y_invert),
+                     psp_qm_stick_cfg_token(stick_soft),
+                     psp_qm_lang_cfg_token(language_ru));
+        }
+        else
+        {
+            snprintf(out, cap,
+                     "overlay=%s\ncorner=%s\nfps_cap=%d\nadaptive=%s\nrocket_btn=%s\nrocket_y=%s\nstick=%s\n",
+                     psp_qm_overlay_cfg_token(overlay_mode),
+                     psp_qm_corner_cfg_token(overlay_corner),
+                     fps_cap,
+                     psp_qm_adaptive_cfg_token(adaptive_enabled),
+                     psp_qm_rocket_btn_cfg_token(rocket_btn),
+                     psp_qm_rocket_y_cfg_token(rocket_y_invert),
+                     psp_qm_stick_cfg_token(stick_soft));
+        }
     }
 
     void format_draw_distance_file(char* out, size_t cap) const
@@ -810,6 +854,16 @@ struct PspQuickMenuState
             dirty_cfg = true;
             save_fail_count = 0u;
             dirty_since_us = now_us;
+            break;
+        case PSP_QM_ITEM_LANGUAGE:
+            if (language_available)
+            {
+                language_ru = !language_ru;
+                language_explicit = true;
+                dirty_cfg = true;
+                save_fail_count = 0u;
+                dirty_since_us = now_us;
+            }
             break;
         default:
             break;

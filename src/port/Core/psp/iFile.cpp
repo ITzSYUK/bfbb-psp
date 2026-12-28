@@ -1,4 +1,7 @@
 #include "iFile.h"
+#if defined(BFBB_PSP_PORT)
+extern "C" void psp_loc_try_load_from_dir(const char* dir);
+#endif
 #include "xFile.h"
 
 extern "C" {
@@ -323,6 +326,9 @@ void iFileSetPath(char* path)
     {
         s_base_path[--n] = '\0';
     }
+#if defined(BFBB_PSP_PORT)
+    psp_loc_try_load_from_dir(s_base_path);
+#endif
 }
 
 void iFileFullPath(const char* relname, char* fullname)
