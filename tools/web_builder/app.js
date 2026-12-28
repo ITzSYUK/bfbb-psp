@@ -80,6 +80,7 @@
       err_missing_system_cnf: "Could not find PS2 SYSTEM.CNF inside ISO.",
       err_incomplete_iso: "ISO is missing required BFBB archives or SB.INI.",
       err_out_required: "Please choose an output folder first.",
+      err_missing_eboot: "You downloaded the source code without EBOOT.PBP — download the ready-to-use archive from GitHub Releases (https://github.com/ITzSYUK/bfbb-psp/releases) or build EBOOT.PBP from source.",
       stage_validate: "VERIFY",
       stage_verify: "VERIFY",
       stage_convert: "HIP/HOP",
@@ -97,7 +98,7 @@
       eboot_ok: "EBOOT: OK",
       eboot_missing: "EBOOT: MISSING",
       eboot_tip_ok: "Prebuilt EBOOT.PBP found and ready to copy to PSP",
-      eboot_tip_missing: "EBOOT.PBP not found (build from source or download a release ZIP)",
+      eboot_tip_missing: "Source code without EBOOT.PBP — download the ready-to-use archive from GitHub Releases or build from source",
       fmv_ok: "FMV: ffmpeg OK",
       fmv_missing: "FMV: no ffmpeg",
       fmv_tip_ok: "ffmpeg detected — all 9 FMV cutscenes can be encoded",
@@ -181,6 +182,7 @@
       err_missing_system_cnf: "Не найден SYSTEM.CNF внутри образа PS2.",
       err_incomplete_iso: "В образе отсутствуют обязательные архивы BFBB или SB.INI.",
       err_out_required: "Сначала выберите папку вывода.",
+      err_missing_eboot: "Вы скачали исходники без EBOOT.PBP — скачайте готовый архив из GitHub Releases (https://github.com/ITzSYUK/bfbb-psp/releases) или соберите EBOOT.PBP из исходников.",
       stage_validate: "ПРОВЕРКА",
       stage_verify: "ПРОВЕРКА",
       stage_convert: "HIP/HOP",
@@ -198,7 +200,7 @@
       eboot_ok: "EBOOT: OK",
       eboot_missing: "EBOOT: НЕТ",
       eboot_tip_ok: "Готовый файл игры EBOOT.PBP найден и будет скопирован на PSP",
-      eboot_tip_missing: "Файл EBOOT.PBP не найден (соберите из исходников или скачайте релиз)",
+      eboot_tip_missing: "Исходники без EBOOT.PBP — скачайте готовый архив из GitHub Releases или соберите EBOOT.PBP из исходников",
       fmv_ok: "FMV: ffmpeg OK",
       fmv_missing: "FMV: нет ffmpeg",
       fmv_tip_ok: "Найден ffmpeg — все 9 видеороликов будут перекодированы для PSP",
@@ -225,6 +227,7 @@
   let lastInfo = null;
   let lastDrives = [];
   let lastDoneDir = "";
+  let lastBuildError = null;
   let eventSource = null;
 
   function t(key, vars = {}) {
@@ -268,6 +271,22 @@
     renderIsoStatus();
     renderDrives();
     renderSlider();
+    renderBuildError();
+  }
+
+  function renderBuildError() {
+    const errBox = $("build-error");
+    if (!lastBuildError) {
+      errBox.classList.add("hidden");
+      return;
+    }
+    const key = lastBuildError.code ? `err_${lastBuildError.code}` : null;
+    if (key && I18N[lang][key]) {
+      errBox.textContent = t(key);
+    } else {
+      errBox.textContent = lastBuildError.message || "Build failed.";
+    }
+    errBox.classList.remove("hidden");
   }
 
   async function apiGet(path) {
@@ -464,13 +483,13 @@
     logEl.textContent = (st.logs || []).join("\n");
     logEl.scrollTop = logEl.scrollHeight;
 
-    const errBox = $("build-error");
     if (st.status === "error") {
-      errBox.textContent = st.error || "Build failed.";
-      errBox.classList.remove("hidden");
+      lastBuildError = { code: st.error_code || null, message: st.error || "Build failed." };
+      renderBuildError();
       $("done-card").classList.add("hidden");
     } else {
-      errBox.classList.add("hidden");
+      lastBuildError = null;
+      renderBuildError();
     }
 
     if (st.status === "done" && st.summary) {
@@ -509,19 +528,24 @@
     const outPath = $("out-path").value.trim();
     const updateOnly = $("update-only-toggle").checked;
     const devMode = $("dev-mode-toggle").checked;
-    const errBox = $("build-error");
 
     if (!outPath) {
-      errBox.textContent = t("err_out_required");
-      errBox.classList.remove("hidden");
+      lastBuildError = { code: "out_required", message: "" };
+      renderBuildError();
       return;
     }
     if (!updateOnly && !$("iso-path").value.trim()) {
-      errBox.textContent = t("err_empty_path");
-      errBox.classList.remove("hidden");
+      lastBuildError = { code: "empty_path", message: "" };
+      renderBuildError();
       return;
     }
-    errBox.classList.add("hidden");
+    if (lastInfo && !lastInfo.eboot_available) {
+      lastBuildError = { code: "missing_eboot", message: "" };
+      renderBuildError();
+      return;
+    }
+    lastBuildError = null;
+    renderBuildError();
 
     const drawPreset = $("qm-draw-preset").value;
     const payload = {
@@ -562,8 +586,8 @@
       const snap = await apiPost("/api/build", payload);
       applyProgress(snap);
     } catch (err) {
-      errBox.textContent = err.message;
-      errBox.classList.remove("hidden");
+      lastBuildError = { code: null, message: err.message };
+      renderBuildError();
     }
   }
 

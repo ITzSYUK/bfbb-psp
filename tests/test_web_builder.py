@@ -353,6 +353,45 @@ class WebBuilderUnitTests(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_missing_eboot_returns_clear_error_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_root = Path(tmp) / "src_only"
+            fake_root.mkdir()
+            out_dir = Path(tmp) / "out_should_not_exist"
+
+            server, token, _mgr = web_builder.make_server(host="127.0.0.1", port=0, root=fake_root)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                base = f"http://127.0.0.1:{port}"
+                info = json.loads(urllib.request.urlopen(f"{base}/api/info").read().decode("utf-8"))
+                self.assertFalse(info["eboot_available"])
+
+                req = urllib.request.Request(
+                    f"{base}/api/build",
+                    data=json.dumps({"output_dir": str(out_dir), "iso_path": "dummy.iso"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json", "X-BFBB-Token": token},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req) as resp:
+                    self.assertEqual(resp.status, 202)
+
+                st = {}
+                for _ in range(40):
+                    st = json.loads(urllib.request.urlopen(f"{base}/api/status").read().decode("utf-8"))
+                    if not st["running"]:
+                        break
+                    threading.Event().wait(0.05)
+
+                self.assertEqual(st["status"], "error", st)
+                self.assertEqual(st["error_code"], "missing_eboot")
+                self.assertIn("GitHub Releases", st["error"] or "")
+                self.assertFalse(out_dir.exists())
+            finally:
+                server.shutdown()
+                server.server_close()
+
     def test_package_release_zip_clean_contents(self):
         with tempfile.TemporaryDirectory() as tmp:
             fake_eboot = Path(tmp) / "EBOOT.PBP"

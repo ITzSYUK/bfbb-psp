@@ -724,6 +724,7 @@ class BuildManager:
             "update_only": False,
             "dev_mode": False,
             "error": None,
+            "error_code": None,
             "warnings": [],
             "logs": [],
             "started_at": None,
@@ -820,12 +821,15 @@ class BuildManager:
 
         try:
             out_dir = validate_output_dir(str(payload.get("output_dir", "")), update_only=update_only)
-            out_dir.mkdir(parents=True, exist_ok=True)
             eboot_src = find_eboot(self.root)
             if eboot_src is None:
-                raise FileNotFoundError(
-                    "EBOOT.PBP not found (expected prebuilt/EBOOT.PBP or build/psp/port/release/EBOOT.PBP)."
+                raise _BuildError(
+                    "You downloaded the source code without EBOOT.PBP — "
+                    "download the ready-to-use release archive from GitHub Releases "
+                    "(https://github.com/ITzSYUK/bfbb-psp/releases) or build EBOOT.PBP from source.",
+                    code="missing_eboot",
                 )
+            out_dir.mkdir(parents=True, exist_ok=True)
 
             if update_only:
                 self._update(
@@ -1217,6 +1221,7 @@ class BuildManager:
                 current_file="",
                 eta_seconds=None,
                 error=str(exc),
+                error_code=getattr(exc, "code", None),
                 ended_at=datetime.now().astimezone().isoformat(),
                 log=f"ERROR: {exc}",
             )
@@ -1224,6 +1229,12 @@ class BuildManager:
 
 class _CancelledError(Exception):
     pass
+
+
+class _BuildError(RuntimeError):
+    def __init__(self, message: str, *, code: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 def make_server(
