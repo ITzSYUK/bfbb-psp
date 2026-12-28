@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "audited_on": "2026-10-26",
+  "toolchain": {
+    "release": "v20261001",
+    "url": "https://github.com/pspdev/pspdev/releases/download/v20261001/pspdev-ubuntu-latest-x86_64.tar.gz",
+    "sha256": "a86efe624e770005290919617859e9df24bd8fcd3e364f4587f23ec7364b0acd",
+    "gcc_version": "15.2.0",
+    "note": "Installed compiler/SDK versions are recorded from build.txt in build-info.json; the separate pspsdk checkout below is the audit reference."
+  },
+  "repositories": [
+    {
+      "name": "bfbb-zcanann",
+      "url": "https://github.com/zcanann/bfbb.git",
+      "path": "external/bfbb-zcanann",
+      "commit": "198538632041411d4f6f3adf708166b2cbd09435",
+      "license": "CC0-1.0; bundled SDK sources are not incorporated into PSP runtime",
+      "role": "Primary C++ game-logic source (SB/Core/x + SB/Game) for native psp-g++ port; proprietary rwsdk/dolphin/bink sources are excluded",
+      "audit_files": [
+        "LICENSE", "src/SB/Game/zEntPlayer.cpp", "src/SB/Game/zEntPlayerAnimationTables.inl",
+        "src/SB/Game/zPlatform.cpp", "src/SB/Core/x/xEnt.cpp", "src/SB/Core/x/xMath.cpp",
+        "src/SB/Core/x/xGrid.cpp", "src/SB/Core/x/xGrid.h", "src/SB/Core/x/xScene.cpp", "src/SB/Game/zGrid.cpp",
+        "src/SB/Core/x/xQuickCull.cpp", "src/SB/Core/x/xQuickCull.h", "src/SB/Core/x/xstransvc.cpp",
+        "src/SB/Game/zMain.cpp", "src/SB/Game/zScene.cpp", "src/SB/Game/zGame.cpp",
+        "src/SB/Game/zUI.cpp", "src/SB/Game/zUIFont.cpp",
+        "src/SB/Core/x/xMath3.cpp", "src/SB/Core/x/xMath3.h", "src/SB/Core/x/xBound.cpp"
+      ]
+    },
+    {
+      "name": "bfbbdecomp",
+      "url": "https://github.com/bfbbdecomp/bfbb.git",
+      "path": "external/bfbbdecomp",
+      "commit": "d8e8eac38dd617ee72161f4cb2da4498bc89aad6",
+      "license": "CC0-1.0 at repository root; review provenance of bundled SDK code before reuse",
+      "role": "Upstream GameCube decompilation reference; superseded as primary C++ source by bfbb-zcanann",
+      "audit_files": [
+        "README.md", "LICENSE", "configure.py", "src/SB/Core/x/xhipio.cpp",
+        "src/SB/Core/x/xpkrsvc.cpp", "src/SB/Core/x/xCamera.cpp",
+        "src/SB/Core/x/xCollide.cpp", "src/SB/Core/x/xEvent.cpp",
+        "src/SB/Core/x/xsavegame.cpp", "src/SB/Core/gc/iAnim.cpp",
+        "src/SB/Core/gc/iFile.cpp", "src/SB/Core/gc/iSystem.cpp",
+        "src/SB/Core/gc/iModel.cpp", "src/SB/Game/zEntPlayer.cpp", "src/SB/Game/zScene.cpp"
+      ]
+    },
+    {
+      "name": "bfbbpc",
+      "url": "https://github.com/seilc/bfbbpc.git",
+      "path": "external/bfbbpc",
+      "commit": "70a4006e80392c25bd9b198a55378ccf33d09fca",
+      "license": "No repository license file found; no code incorporated",
+      "role": "Audit comparison only",
+      "audit_files": [
+        "README.md", "TODO.txt", "src/Game/zEntPlayer.cpp", "src/Game/zScene.cpp",
+        "src/Core/x/xCamera.cpp", "src/Core/x/xCollide.cpp", "src/Core/x/xEvent.cpp",
+        "src/Core/x/xhipio.cpp", "src/Core/x/xpkrsvc.cpp",
+        "src/Core/win/iAnim.cpp", "src/Core/win/iAnimSKB.cpp", "src/Core/win/iSystem.cpp"
+      ]
+    },
+    {
+      "name": "pspsdk",
+      "url": "https://github.com/pspdev/pspsdk.git",
+      "path": "external/pspsdk",
+      "commit": "6ef2b21dc440ef8d4125f000301faaa2a470975e",
+      "license": "BSD-3-Clause; see THIRD_PARTY_NOTICES.md",
+      "role": "API and build reference; source checkout alone is not a toolchain",
+      "audit_files": ["LICENSE", "src/base/build.mak", "src/samples/gu/cube/cube.c"]
+    },
+    {
+      "name": "librw",
+      "url": "https://github.com/aap/librw.git",
+      "path": "external/librw",
+      "commit": "18532c2e13efbc1aa43f0b00b4459831f9414de0",
+      "license": "MIT; format reference only, no library linked or source copied",
+      "role": "Reference for RenderWare geometry framing; no GC backend found in this revision",
+      "audit_files": ["LICENSE", "src/geometry.cpp", "src/texture.cpp"]
+    },
+    {
+      "name": "RenderWareFile",
+      "url": "https://github.com/igorseabra4/RenderWareFile.git",
+      "path": "external/RenderWareFile",
+      "commit": "7df8dee1a27ede0cf9164245214d7c9c3afbf99a",
+      "license": "No repository license file found; binary layout reference only, no code copied",
+      "role": "Cross-check of native GC declarations; actual BFBB texture framing additionally verified on input",
+      "audit_files": ["README.md", "RenderWareFile/Other/NativeDataGC.cs", "RenderWareFile/Sections/Structs/TextureNativeStruct_0001.cs"]
+    }
+  ]
+}

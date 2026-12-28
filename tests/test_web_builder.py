@@ -1,0 +1,346 @@
+"""Unit & API integration tests for BFBB PSP Builder (tools/web_builder.py)."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import struct
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+import zipfile
+
+from tools import package_release, web_builder
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _make_synthetic_iso9660(files: dict[str, bytes]) -> bytes:
+    """Build a minimal valid ISO9660 image with arbitrary uppercase root/subdir files."""
+    sector = 2048
+    # Collect directories
+    dirs: dict[str, list[tuple[str, bool, int, int]]] = {"": []}
+    dir_set: set[str] = {""}
+    for raw_path in sorted(files.keys()):
+        parts = raw_path.replace("\\", "/").upper().split("/")
+        for depth in range(1, len(parts)):
+            dpath = "/".join(parts[:depth])
+            if dpath not in dir_set:
+                parent = "/".join(parts[: depth - 1])
+                dirs[parent].append((parts[depth - 1], True, 0, 0))
+                dirs[dpath] = []
+                dir_set.add(dpath)
+        parent = "/".join(parts[:-1])
+        dirs[parent].append((parts[-1], False, 0, len(files[raw_path])))
+
+    ordered_dirs = sorted(dir_set, key=lambda d: (d.count("/"), d))
+    # Reserve sectors: 0..15 empty, 16 PVD, 17+ dirs, then files.
+    next_lba = 17
+    dir_lbas: dict[str, int] = {}
+    dir_sizes: dict[str, int] = {}
+
+    def entry_len(name_bytes: bytes) -> int:
+        ln = 33 + len(name_bytes)
+        if ln & 1:
+            ln += 1
+        return ln
+
+    # Compute directory sizes (assume 1 sector per dir for simplicity, expand if needed)
+    for d in ordered_dirs:
+        total = entry_len(b"\x00") + entry_len(b"\x01")
+        for name, is_dir, _, _ in dirs[d]:
+            enc = (name if is_dir else f"{name};1").encode("ascii")
+            total += entry_len(enc)
+        n_sec = max(1, (total + sector - 1) // sector)
+        dir_lbas[d] = next_lba
+        dir_sizes[d] = n_sec * sector
+        next_lba += n_sec
+
+    file_lbas: dict[str, int] = {}
+    for raw_path in sorted(files.keys()):
+        key = raw_path.replace("\\", "/").upper()
+        file_lbas[key] = next_lba
+        n_sec = max(1, (len(files[raw_path]) + sector - 1) // sector)
+        next_lba += n_sec
+
+    buf = bytearray(next_lba * sector)
+
+    def make_rec(name_bytes: bytes, lba: int, size: int, is_dir: bool) -> bytes:
+        ln = entry_len(name_bytes)
+        rec = bytearray(ln)
+        rec[0] = ln
+        struct.pack_into("<I", rec, 2, lba)
+        struct.pack_into(">I", rec, 6, lba)
+        struct.pack_into("<I", rec, 10, size)
+        struct.pack_into(">I", rec, 14, size)
+        rec[25] = 2 if is_dir else 0
+        rec[32] = len(name_bytes)
+        rec[33 : 33 + len(name_bytes)] = name_bytes
+        return bytes(rec)
+
+    # Write PVD at sector 16
+    pvd = bytearray(sector)
+    pvd[0] = 1
+    pvd[1:6] = b"CD001"
+    pvd[6] = 1
+    struct.pack_into("<I", pvd, 158, dir_lbas[""])
+    struct.pack_into(">I", pvd, 162, dir_lbas[""])
+    struct.pack_into("<I", pvd, 166, dir_sizes[""])
+    struct.pack_into(">I", pvd, 170, dir_sizes[""])
+    buf[16 * sector : 17 * sector] = pvd
+
+    # Write directory records
+    for d in ordered_dirs:
+        parent = "/".join(d.split("/")[:-1]) if "/" in d else ""
+        recs = [
+            make_rec(b"\x00", dir_lbas[d], dir_sizes[d], True),
+            make_rec(b"\x01", dir_lbas[parent], dir_sizes[parent], True),
+        ]
+        for name, is_dir, _, fsize in dirs[d]:
+            child = f"{d}/{name}" if d else name
+            if is_dir:
+                recs.append(make_rec(name.encode("ascii"), dir_lbas[child], dir_sizes[child], True))
+            else:
+                enc = f"{name};1".encode("ascii")
+                recs.append(make_rec(enc, file_lbas[child], fsize, False))
+        off = dir_lbas[d] * sector
+        cur = off
+        for r in recs:
+            if (cur - off) // sector != (cur - off + len(r) - 1) // sector:
+                cur = off + (((cur - off) // sector) + 1) * sector
+            buf[cur : cur + len(r)] = r
+            cur += len(r)
+
+    # Write file payloads
+    for raw_path, payload in files.items():
+        key = raw_path.replace("\\", "/").upper()
+        off = file_lbas[key] * sector
+        buf[off : off + len(payload)] = payload
+
+    return bytes(buf)
+
+
+class WebBuilderUnitTests(unittest.TestCase):
+    def test_adaptive_min_matches_header_formula(self):
+        self.assertEqual(web_builder.adaptive_min_for(0), 0)
+        self.assertEqual(web_builder.adaptive_min_for(60), 40)
+        self.assertEqual(web_builder.adaptive_min_for(90), 70)
+        self.assertEqual(web_builder.adaptive_min_for(120), 95)
+        self.assertEqual(web_builder.adaptive_min_for(150), 120)
+        self.assertEqual(web_builder.adaptive_min_for(190), 150)
+
+    def test_quickmenu_cfg_and_dev_markers_cleanup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            # First write in Developer Mode with diagnostics and options ON.
+            written_dev = web_builder.write_runtime_configs(
+                out,
+                dev_mode=True,
+                quickmenu={
+                    "overlay": "detailed",
+                    "corner": "bot-right",
+                    "fps_cap": 30,
+                    "adaptive": True,
+                    "draw_preset": "highp",
+                    "draw_distance": 150,
+                    "rocket_btn": "select",
+                    "rocket_y": "inverted",
+                    "stick": "linear",
+                },
+                dev_opts={
+                    "diagnostics": True,
+                    "frames_csv_off": True,
+                    "edram_mode": "4mb",
+                    "triple_buffer_off": True,
+                    "render_profile": True,
+                    "frame_effects": True,
+                },
+            )
+            self.assertIn("diagnostics.txt", written_dev)
+            self.assertIn("edram.txt", written_dev)
+            self.assertTrue((out / "diagnostics.txt").is_file())
+            self.assertTrue((out / "triple-buffer-off.txt").is_file())
+            cfg = (out / "quickmenu.cfg").read_text(encoding="utf-8")
+            self.assertIn("overlay=detailed\n", cfg)
+            self.assertIn("corner=bot-right\n", cfg)
+            self.assertIn("fps_cap=30\n", cfg)
+            self.assertIn("rocket_btn=select\n", cfg)
+            self.assertIn("rocket_y=inverted\n", cfg)
+            self.assertIn("stick=linear\n", cfg)
+            self.assertEqual((out / "drawdistance.txt").read_text(encoding="utf-8"), "120-150\n")
+
+            # Now switch back to Player Mode: ALL dev markers must be removed,
+            # while Quick Menu settings (including FPS Overlay!) remain intact.
+            written_player = web_builder.write_runtime_configs(
+                out,
+                dev_mode=False,
+                quickmenu={
+                    "overlay": "compact",
+                    "corner": "top-right",
+                    "fps_cap": 60,
+                    "adaptive": False,
+                    "draw_preset": "original",
+                    "draw_original": True,
+                },
+                dev_opts={"diagnostics": True, "triple_buffer_off": True},
+            )
+            self.assertEqual(written_player, ["quickmenu.cfg", "drawdistance.txt"])
+            for marker in web_builder.DEV_MARKER_FILES:
+                self.assertFalse((out / marker).exists(), f"stale marker left: {marker}")
+            cfg2 = (out / "quickmenu.cfg").read_text(encoding="utf-8")
+            self.assertIn("overlay=compact\n", cfg2)
+            self.assertIn("corner=top-right\n", cfg2)
+            self.assertEqual((out / "drawdistance.txt").read_text(encoding="utf-8"), "original\n")
+
+    def test_inspect_iso_valid_gc_wrong_region(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            # 1. Valid synthetic SLUS_206.80 ISO with all expected archives & FMVs
+            files = {"SYSTEM.CNF": b"BOOT2 = cdrom0:\\SLUS_206.80;1\r\n", "SB.INI": b"BOOT=HB00\r\n"}
+            for a in web_builder.EXPECTED_ARCHIVES:
+                files[a] = b"HIPA"
+            for f in web_builder.EXPECTED_FMV_NAMES:
+                files[f"FMV/{f}"] = b"PSS"
+            good_iso = tdir / "good.iso"
+            good_iso.write_bytes(_make_synthetic_iso9660(files))
+            res = web_builder.inspect_iso(str(good_iso), root=tdir)
+            self.assertTrue(res["valid"], res)
+            self.assertEqual(res["serial"], "SLUS_206.80")
+            self.assertEqual(res["archive_count"], len(web_builder.EXPECTED_ARCHIVES))
+            self.assertEqual(res["fmv_count"], len(web_builder.EXPECTED_FMV_NAMES))
+
+            # 2. GameCube ISO detection
+            gc_hdr = bytearray(0x40)
+            gc_hdr[0:6] = b"GQPE78"
+            gc_hdr[0x1C:0x20] = b"\xc2\x33\x9f\x3d"
+            gc_iso = tdir / "gc.iso"
+            gc_iso.write_bytes(bytes(gc_hdr))
+            res_gc = web_builder.inspect_iso(str(gc_iso), root=tdir)
+            self.assertFalse(res_gc["valid"])
+            self.assertEqual(res_gc["error_code"], "wrong_platform_gc")
+
+            # 3. Wrong PS2 region (PAL SLES_518.14)
+            pal_iso = tdir / "pal.iso"
+            pal_iso.write_bytes(_make_synthetic_iso9660({"SYSTEM.CNF": b"BOOT2 = cdrom0:\\SLES_518.14;1\r\n"}))
+            res_pal = web_builder.inspect_iso(str(pal_iso), root=tdir)
+            self.assertFalse(res_pal["valid"])
+            self.assertEqual(res_pal["error_code"], "wrong_region")
+
+    def test_validate_output_dir_guards(self):
+        with self.assertRaises(ValueError):
+            web_builder.validate_output_dir("", update_only=False)
+        with self.assertRaises(ValueError):
+            web_builder.validate_output_dir("E:/PSP/SAVEDATA/BFBBPSP", update_only=False)
+        with tempfile.TemporaryDirectory() as tmp:
+            root_drive = Path(tmp).anchor
+            with self.assertRaises(ValueError):
+                web_builder.validate_output_dir(root_drive, update_only=False)
+            empty_dir = Path(tmp) / "empty"
+            empty_dir.mkdir()
+            with self.assertRaises(ValueError):
+                web_builder.validate_output_dir(str(empty_dir), update_only=True)
+
+    def test_http_server_csrf_info_and_update_only_flow(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_root = Path(tmp) / "app"
+            prebuilt = fake_root / "prebuilt"
+            prebuilt.mkdir(parents=True)
+            (prebuilt / "EBOOT.PBP").write_bytes(b"\x00PBP-TEST")
+            (prebuilt / "build-info.json").write_text(json.dumps({"title": "BFBB Test"}), encoding="utf-8")
+
+            game_dir = Path(tmp) / "BFBB_PSP"
+            game_dir.mkdir()
+            (game_dir / "BOOT.HIP").write_bytes(b"KEEP-ME")
+            (game_dir / "diagnostics.txt").write_text("1\n", encoding="utf-8")
+
+            server, token, _mgr = web_builder.make_server(host="127.0.0.1", port=0, root=fake_root)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                base = f"http://127.0.0.1:{port}"
+                html = urllib.request.urlopen(f"{base}/").read().decode("utf-8")
+                self.assertIn(token, html)
+                self.assertNotIn("__BFBB_CSRF_TOKEN__", html)
+
+                info = json.loads(urllib.request.urlopen(f"{base}/api/info").read().decode("utf-8"))
+                self.assertTrue(info["eboot_available"])
+                self.assertEqual(info["expected_archives"], 114)
+                self.assertEqual(info["expected_fmvs"], 9)
+
+                # POST without CSRF token must be rejected with 403.
+                req_bad = urllib.request.Request(
+                    f"{base}/api/cancel",
+                    data=b"{}",
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req_bad)
+                self.assertEqual(ctx.exception.code, 403)
+                ctx.exception.close()
+
+                # Update-only Player Mode build: updates EBOOT & Quick Menu, strips diagnostics.txt, keeps BOOT.HIP.
+                req_upd = urllib.request.Request(
+                    f"{base}/api/build",
+                    data=json.dumps(
+                        {
+                            "output_dir": str(game_dir),
+                            "update_only": True,
+                            "dev_mode": False,
+                            "quickmenu": {"overlay": "compact", "corner": "top-right", "fps_cap": 30},
+                        }
+                    ).encode("utf-8"),
+                    headers={"Content-Type": "application/json", "X-BFBB-Token": token},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req_upd) as resp:
+                    self.assertEqual(resp.status, 202)
+
+                # Poll status until finished.
+                st = {}
+                for _ in range(40):
+                    st = json.loads(urllib.request.urlopen(f"{base}/api/status").read().decode("utf-8"))
+                    if not st["running"]:
+                        break
+                    threading.Event().wait(0.05)
+
+                self.assertEqual(st["status"], "done", st)
+                self.assertEqual((game_dir / "EBOOT.PBP").read_bytes(), b"\x00PBP-TEST")
+                self.assertEqual((game_dir / "BOOT.HIP").read_bytes(), b"KEEP-ME")
+                self.assertFalse((game_dir / "diagnostics.txt").exists())
+                self.assertIn("overlay=compact\n", (game_dir / "quickmenu.cfg").read_text(encoding="utf-8"))
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_package_release_zip_clean_contents(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_eboot = Path(tmp) / "EBOOT.PBP"
+            fake_eboot.write_bytes(b"\x00PBP-RELEASE")
+            out_zip = Path(tmp) / "release.zip"
+            packed = package_release.build_release_zip(output_zip=out_zip, root=ROOT, eboot=fake_eboot)
+            self.assertIn("Start-BFBB-Builder.bat", packed)
+            self.assertIn("Start-BFBB-Builder.sh", packed)
+            self.assertIn("Start-BFBB-Builder.command", packed)
+            self.assertIn("tools/web_builder.py", packed)
+            self.assertIn("tools/web_builder/index.html", packed)
+            self.assertIn("prebuilt/EBOOT.PBP", packed)
+            with zipfile.ZipFile(out_zip, "r") as zf:
+                names = zf.namelist()
+                for name in names:
+                    low = name.lower()
+                    self.assertFalse(low.endswith((".iso", ".hip", ".hop", ".pmj", ".pss")))
+                    self.assertNotIn("agents.md", low)
+                    self.assertNotIn("plan.md", low)
+                    self.assertNotIn("rwsdk/", low)
+                    self.assertNotIn("dolphin/", low)
+                    self.assertNotIn("bink/", low)
+
+            with self.assertRaises(ValueError):
+                package_release._assert_clean_arcname("data/HB02.HIP")
+
+
+if __name__ == "__main__":
+    unittest.main()

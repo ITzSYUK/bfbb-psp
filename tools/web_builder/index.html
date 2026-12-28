@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="bfbb-token" content="__BFBB_CSRF_TOKEN__">
+  <title>BFBB PSP Builder</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!-- Subtle Bikini Bottom ambient ocean layer -->
+  <div class="ocean-bg" aria-hidden="true">
+    <div class="caustic caustic-1"></div>
+    <div class="caustic caustic-2"></div>
+    <div class="caustic caustic-3"></div>
+    <div class="bubble b1"></div>
+    <div class="bubble b2"></div>
+    <div class="bubble b3"></div>
+    <div class="bubble b4"></div>
+    <div class="bubble b5"></div>
+    <div class="bubble b6"></div>
+    <div class="bubble b7"></div>
+    <div class="bubble b8"></div>
+  </div>
+
+  <!-- SVG sprite definitions (5-petal Bikini Bottom sky flower + glossy bubble) -->
+  <svg class="svg-defs" aria-hidden="true" width="0" height="0">
+    <defs>
+      <symbol id="sky-flower" viewBox="0 0 64 64">
+        <path fill="currentColor" fill-rule="evenodd"
+          d="M32 4c5.5 0 9.4 6.2 8.2 12.6 5.7-3.2 12.8-1.4 14.5 3.9 1.7 5.2-3 10.9-9.5 11.7 4.8 4.4 5.3 11.8.8 15-4.4 3.2-11.3.5-14-5.4-2.7 5.9-9.6 8.6-14 5.4-4.5-3.2-4-10.6.8-15-6.5-.8-11.2-6.5-9.5-11.7 1.7-5.3 8.8-7.1 14.5-3.9C22.6 10.2 26.5 4 32 4zm0 20a8 8 0 1 0 0 16 8 8 0 0 0 0-16z"/>
+      </symbol>
+      <radialGradient id="bub-grad" cx="32%" cy="28%" r="72%">
+        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"/>
+        <stop offset="35%" stop-color="#ccf4ff" stop-opacity="0.45"/>
+        <stop offset="82%" stop-color="#76d8ff" stop-opacity="0.22"/>
+        <stop offset="100%" stop-color="#c8f4ff" stop-opacity="0.88"/>
+      </radialGradient>
+      <symbol id="bb-bubble" viewBox="0 0 32 32">
+        <circle cx="16" cy="16" r="14" fill="url(#bub-grad)" stroke="#d8f7ff" stroke-width="1.4" stroke-opacity="0.85"/>
+        <ellipse cx="11.2" cy="10.4" rx="4.2" ry="2.8" transform="rotate(-28 11.2 10.4)" fill="#ffffff" fill-opacity="0.88"/>
+        <circle cx="21.5" cy="21.5" r="2.1" fill="#ffffff" fill-opacity="0.5"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <main class="shell">
+    <div class="frame-outer">
+      <div class="frame-gold">
+        <div class="frame-aqua">
+          <div class="panel">
+
+            <!-- Header matching BFBB Quick Menu bar -->
+            <header class="qm-header">
+              <div class="hdr-deco hdr-left" aria-hidden="true">
+                <svg class="flower flower-cyan"><use href="#sky-flower"/></svg>
+                <svg class="mini-bub"><use href="#bb-bubble"/></svg>
+              </div>
+              <div class="hdr-title-wrap">
+                <h1 class="qm-title" data-i18n="title">BFBB PSP BUILDER</h1>
+                <p class="qm-subtitle" data-i18n="subtitle">PlayStation 2 (SLUS-20680) → Native PSP Port</p>
+              </div>
+              <div class="hdr-deco hdr-right" aria-hidden="true">
+                <svg class="mini-bub"><use href="#bb-bubble"/></svg>
+                <svg class="flower flower-pink"><use href="#sky-flower"/></svg>
+              </div>
+            </header>
+
+            <!-- Controls strip: EN/RU + environment status pills -->
+            <div class="toolbar">
+              <div class="pill-group" role="group" aria-label="Language">
+                <button type="button" class="pill-btn active" data-lang="en">EN</button>
+                <button type="button" class="pill-btn" data-lang="ru">RU</button>
+              </div>
+
+              <div class="env-badges">
+                <span class="env-badge" id="badge-eboot">EBOOT: …</span>
+                <span class="env-badge" id="badge-ffmpeg">FMV: …</span>
+              </div>
+            </div>
+
+            <!-- Update-only toggle banner -->
+            <div class="update-banner">
+              <label class="check-row compact-check">
+                <input type="checkbox" id="update-only-toggle">
+                <span class="check-box"></span>
+                <span class="check-copy">
+                  <strong data-i18n="update_only_title">Update EBOOT &amp; Settings only</strong>
+                  <span data-i18n="update_only_desc">Keep existing HIP/HOP &amp; FMV files untouched (saves are never modified).</span>
+                </span>
+              </label>
+            </div>
+
+            <!-- Step 1: PS2 ISO -->
+            <section class="step-card" id="step-iso-card">
+              <div class="step-head">
+                <span class="step-num">1</span>
+                <div>
+                  <h2 data-i18n="step1_title">Select PS2 USA ISO (SLUS-20680)</h2>
+                  <p class="step-desc" data-i18n="step1_desc">Processed locally on your PC — nothing is uploaded anywhere.</p>
+                </div>
+              </div>
+
+              <div class="path-row">
+                <input type="text" id="iso-path" class="qm-input" data-i18n-placeholder="iso_placeholder" placeholder="C:\Games\SpongeBob BFBB (USA).iso" autocomplete="off">
+                <button type="button" class="qm-btn secondary" id="btn-pick-iso" data-i18n="btn_browse">Browse…</button>
+                <button type="button" class="qm-btn ghost" id="btn-inspect-iso" data-i18n="btn_verify">Verify</button>
+              </div>
+
+              <div class="status-box hidden" id="iso-status" role="status"></div>
+            </section>
+
+            <!-- Step 2: Output Folder & Quick Menu Defaults -->
+            <section class="step-card">
+              <div class="step-head">
+                <span class="step-num">2</span>
+                <div>
+                  <h2 data-i18n="step2_title">Output Folder &amp; Quick Menu Defaults</h2>
+                  <p class="step-desc" data-i18n="step2_desc">Pick a PC folder or a connected PSP drive (ms0:/PSP/GAME/BFBB_PSP).</p>
+                </div>
+              </div>
+
+              <div class="path-row">
+                <input type="text" id="out-path" class="qm-input" data-i18n-placeholder="out_placeholder" placeholder="E:\PSP\GAME\BFBB_PSP" autocomplete="off">
+                <button type="button" class="qm-btn secondary" id="btn-pick-dir" data-i18n="btn_browse">Browse…</button>
+                <button type="button" class="qm-btn ghost" id="btn-refresh-drives" data-i18n="btn_scan_psp">Scan PSP</button>
+              </div>
+
+              <div class="drives-row" id="drives-list"></div>
+
+              <div class="toggles-row" id="fmv-row">
+                <label class="check-row">
+                  <input type="checkbox" id="include-fmv" checked>
+                  <span class="check-box"></span>
+                  <span class="check-copy">
+                    <strong data-i18n="include_fmv">Include FMV Cutscenes (9/9 .pmj)</strong>
+                    <span id="fmv-hint" data-i18n="include_fmv_desc">Requires ffmpeg. Uncheck to build faster without video cutscenes.</span>
+                  </span>
+                </label>
+              </div>
+
+              <!-- Quick Menu Defaults Grid -->
+              <div class="sub-panel">
+                <div class="sub-panel-title">
+                  <span data-i18n="qm_defaults_title">Initial Quick Menu Settings</span>
+                  <span class="sub-hint" data-i18n="qm_defaults_hint">Change anytime in-game with L + R + SELECT</span>
+                </div>
+
+                <div class="qm-grid">
+                  <div class="qm-field">
+                    <label for="qm-fps-cap" data-i18n="lbl_fps_cap">FPS Limit</label>
+                    <select id="qm-fps-cap" class="qm-select">
+                      <option value="60">60 FPS</option>
+                      <option value="30">30 FPS</option>
+                    </select>
+                  </div>
+
+                  <div class="qm-field">
+                    <label for="qm-draw-preset" data-i18n="lbl_draw_preset">Draw Preset</label>
+                    <select id="qm-draw-preset" class="qm-select">
+                      <option value="low">LOW (60m)</option>
+                      <option value="medium" selected>MEDIUM (90m)</option>
+                      <option value="high">HIGH (120m)</option>
+                      <option value="highp">HIGH+ (150m)</option>
+                      <option value="ultra">ULTRA (190m)</option>
+                      <option value="ultrap">ULTRA+ (230m)</option>
+                      <option value="original">ORIGINAL</option>
+                    </select>
+                  </div>
+
+                  <div class="qm-field">
+                    <label for="qm-adaptive" data-i18n="lbl_adaptive">Adaptive DD</label>
+                    <select id="qm-adaptive" class="qm-select">
+                      <option value="on" selected data-i18n="opt_on">ON</option>
+                      <option value="off" data-i18n="opt_off">OFF</option>
+                    </select>
+                  </div>
+
+                  <div class="qm-field">
+                    <label for="qm-rocket-btn" data-i18n="lbl_rocket_btn">Rocket Btn</label>
+                    <select id="qm-rocket-btn" class="qm-select">
+                      <option value="d-down" selected>D-PAD DOWN</option>
+                      <option value="d-up">D-PAD UP</option>
+                      <option value="select">SELECT</option>
+                      <option value="l">L (ORIG)</option>
+                    </select>
+                  </div>
+
+                  <div class="qm-field">
+                    <label for="qm-rocket-y" data-i18n="lbl_rocket_y">Rocket Y</label>
+                    <select id="qm-rocket-y" class="qm-select">
+                      <option value="normal" selected data-i18n="opt_normal">NORMAL</option>
+                      <option value="inverted" data-i18n="opt_inverted">INVERTED</option>
+                    </select>
+                  </div>
+
+                  <div class="qm-field">
+                    <label for="qm-stick" data-i18n="lbl_stick">Stick Curve</label>
+                    <select id="qm-stick" class="qm-select">
+                      <option value="soft" selected data-i18n="opt_soft">SOFT (SNEAK)</option>
+                      <option value="linear" data-i18n="opt_linear">LINEAR</option>
+                    </select>
+                  </div>
+
+                  <div class="qm-field">
+                    <label for="qm-overlay" data-i18n="lbl_overlay">FPS Overlay</label>
+                    <select id="qm-overlay" class="qm-select">
+                      <option value="off" selected>OFF</option>
+                      <option value="compact">COMPACT</option>
+                      <option value="detailed">DETAILED</option>
+                    </select>
+                  </div>
+
+                  <div class="qm-field">
+                    <label for="qm-corner" data-i18n="lbl_corner">Overlay Pos</label>
+                    <select id="qm-corner" class="qm-select">
+                      <option value="top-left" selected>TOP-LEFT</option>
+                      <option value="top-right">TOP-RIGHT</option>
+                      <option value="bot-left">BOT-LEFT</option>
+                      <option value="bot-right">BOT-RIGHT</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- Styled draw-distance slider with 90m / 150m / 190m tick marks -->
+                <div class="slider-wrap">
+                  <div class="slider-head">
+                    <span data-i18n="lbl_draw_dist">Draw Distance</span>
+                    <span class="slider-val" id="dd-readout">70–90m</span>
+                  </div>
+                  <div class="slider-track-box">
+                    <div class="slider-fill-min" id="dd-fill-min"></div>
+                    <div class="slider-fill-main" id="dd-fill-main"></div>
+                    <input type="range" id="qm-draw-dist" min="40" max="250" step="5" value="90" aria-label="Draw Distance">
+                    <span class="tick t90"><i></i><em>90m</em></span>
+                    <span class="tick t150"><i></i><em>150m</em></span>
+                    <span class="tick t190"><i></i><em>190m</em></span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Developer Mode toggle (placed at bottom of Step 2) -->
+              <div class="dev-toggle-row">
+                <label class="check-row compact-check">
+                  <input type="checkbox" id="dev-mode-toggle">
+                  <span class="check-box"></span>
+                  <span class="check-copy">
+                    <strong data-i18n="mode_dev">Developer Mode</strong>
+                    <span data-i18n="dev_toggle_desc">Optional diagnostics logs, profiling, eDRAM override, and converter presets.</span>
+                  </span>
+                </label>
+              </div>
+
+              <!-- Developer Mode Panel (hidden unless Developer Mode checked) -->
+              <div class="dev-panel hidden" id="dev-panel">
+                <div class="dev-head">
+                  <span class="dev-badge" data-i18n="dev_badge">DEVELOPER OPTIONS</span>
+                  <span class="sub-hint" data-i18n="dev_hint">Hidden &amp; stripped cleanly in Player Mode</span>
+                </div>
+
+                <div class="dev-checks">
+                  <label class="check-row compact-check">
+                    <input type="checkbox" id="dev-diagnostics">
+                    <span class="check-box"></span>
+                    <span class="check-copy"><strong>diagnostics.txt</strong> <span data-i18n="dev_diag_desc">Enable diagnostic.log + frames.csv</span></span>
+                  </label>
+                  <label class="check-row compact-check">
+                    <input type="checkbox" id="dev-frames-csv-off">
+                    <span class="check-box"></span>
+                    <span class="check-copy"><strong>frames-csv-off.txt</strong> <span data-i18n="dev_csv_off_desc">Disable frames.csv only</span></span>
+                  </label>
+                  <label class="check-row compact-check">
+                    <input type="checkbox" id="dev-triple-buffer-off">
+                    <span class="check-box"></span>
+                    <span class="check-copy"><strong>triple-buffer-off.txt</strong> <span data-i18n="dev_tb_off_desc">Disable 3-buffer eDRAM ring (ON by default)</span></span>
+                  </label>
+                  <label class="check-row compact-check">
+                    <input type="checkbox" id="dev-render-profile">
+                    <span class="check-box"></span>
+                    <span class="check-copy"><strong>renderprofile.txt</strong> <span data-i18n="dev_rp_desc">Detailed render profiler</span></span>
+                  </label>
+                  <label class="check-row compact-check">
+                    <input type="checkbox" id="dev-frame-effects">
+                    <span class="check-box"></span>
+                    <span class="check-copy"><strong>frame-effects.txt</strong> <span data-i18n="dev_fx_desc">Per-frame FX &amp; portal counters</span></span>
+                  </label>
+                  <label class="check-row compact-check">
+                    <input type="checkbox" id="dev-verify-det">
+                    <span class="check-box"></span>
+                    <span class="check-copy"><strong>--verify-determinism</strong> <span data-i18n="dev_det_desc">Double-convert check (slower)</span></span>
+                  </label>
+                  <label class="check-row compact-check">
+                    <input type="checkbox" id="dev-strip-sram">
+                    <span class="check-box"></span>
+                    <span class="check-copy"><strong>--strip-sram</strong> <span data-i18n="dev_strip_desc">Strip audio banks (test only)</span></span>
+                  </label>
+                  <label class="check-row compact-check">
+                    <input type="checkbox" id="dev-merge-jsp">
+                    <span class="check-box"></span>
+                    <span class="check-copy"><strong>--merge-jsp</strong> <span data-i18n="dev_merge_desc">Experimental JSP peer merge</span></span>
+                  </label>
+                </div>
+
+                <div class="qm-grid dev-grid">
+                  <div class="qm-field">
+                    <label for="dev-edram" data-i18n="lbl_edram">eDRAM Mode</label>
+                    <select id="dev-edram" class="qm-select">
+                      <option value="auto" selected>AUTO (4 MiB / 2 MiB)</option>
+                      <option value="4mb">4 MiB (force)</option>
+                      <option value="2mb">2 MiB (legacy)</option>
+                    </select>
+                  </div>
+                  <div class="qm-field">
+                    <label for="dev-preset" data-i18n="lbl_archive_preset">Archive Preset</label>
+                    <select id="dev-preset" class="qm-select">
+                      <option value="all" selected>all (114 / 52)</option>
+                      <option value="stage5-act2">stage5-act2 (76)</option>
+                      <option value="stage5-act1">stage5-act1 (46)</option>
+                      <option value="stage5">stage5 (26)</option>
+                      <option value="stage4">stage4 (16)</option>
+                      <option value="hb02">hb02 (8)</option>
+                    </select>
+                  </div>
+                  <div class="qm-field span-2">
+                    <label for="dev-custom-archives" data-i18n="lbl_custom_archives">Custom Archive Subset (optional)</label>
+                    <input type="text" id="dev-custom-archives" class="qm-input" placeholder="BOOT.HIP, HB/HB02.HIP, HB/HB02.HOP">
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Step 3: Build & Progress -->
+            <section class="step-card build-card">
+              <div class="step-head">
+                <span class="step-num">3</span>
+                <div>
+                  <h2 data-i18n="step3_title">Build PSP Port</h2>
+                  <p class="step-desc" id="step3-desc" data-i18n="step3_desc">Ready to convert all 114 archives + FMVs and bundle EBOOT.PBP.</p>
+                </div>
+              </div>
+
+              <div class="action-row">
+                <button type="button" class="qm-btn primary" id="btn-build" data-i18n="btn_build">Build PSP Port</button>
+                <button type="button" class="qm-btn danger hidden" id="btn-cancel" data-i18n="btn_cancel">Cancel</button>
+              </div>
+
+              <div class="progress-wrap hidden" id="progress-wrap">
+                <div class="progress-meta">
+                  <span class="stage-pill" id="stage-label">IDLE</span>
+                  <span class="prog-file" id="prog-file"></span>
+                  <span class="prog-right">
+                    <span id="prog-count"></span>
+                    <span id="prog-eta"></span>
+                    <strong id="prog-pct">0%</strong>
+                  </span>
+                </div>
+                <div class="progress-bar">
+                  <div class="progress-fill" id="progress-fill"></div>
+                </div>
+                <details class="log-box" id="log-details">
+                  <summary data-i18n="log_toggle">Show build log</summary>
+                  <pre id="build-log"></pre>
+                </details>
+              </div>
+
+              <div class="done-card hidden" id="done-card">
+                <div class="done-icon" aria-hidden="true">✓</div>
+                <div class="done-copy">
+                  <h3 id="done-title" data-i18n="done_title">Ready to play on PSP!</h3>
+                  <p id="done-summary"></p>
+                  <p class="done-tip" data-i18n="done_copy_tip">If not written directly to your Memory Stick, copy the output folder to ms0:/PSP/GAME/BFBB_PSP/ and launch from XMB (enable ARK “Use Extra Memory”).</p>
+                </div>
+                <button type="button" class="qm-btn secondary" id="btn-open-folder" data-i18n="btn_open_folder">Open Folder</button>
+              </div>
+
+              <div class="status-box error hidden" id="build-error" role="alert"></div>
+            </section>
+
+            <!-- Footer matching Quick Menu status bar -->
+            <footer class="qm-footer">
+              <span><strong class="k-gold">NO ASSETS INCLUDED</strong> · <span data-i18n="footer_legal">Bring your own PS2 USA SLUS-20680 ISO</span></span>
+              <span class="footer-right">
+                <span data-i18n="footer_hotkey">Quick Menu in-game:</span>
+                <span class="k-aqua">L+R+SELECT</span>
+              </span>
+            </footer>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
