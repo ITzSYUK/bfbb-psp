@@ -418,6 +418,36 @@ class WebBuilderUnitTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 package_release._assert_clean_arcname("data/HB02.HIP")
 
+    def test_package_release_zip_win64_bundle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            fake_eboot = t / "EBOOT.PBP"
+            fake_eboot.write_bytes(b"\x00PBP-RELEASE")
+            py_dir = t / "py"
+            py_dir.mkdir()
+            (py_dir / "python.exe").write_bytes(b"MZ")
+            (py_dir / "python313._pth").write_text("python313.zip\n.\n", encoding="utf-8")
+            ff_dir = t / "ff"
+            ff_dir.mkdir()
+            ff_exe = ff_dir / "ffmpeg.exe"
+            ff_exe.write_bytes(b"MZ-FFMPEG")
+            (ff_dir / "FFMPEG-LICENSE.txt").write_text("LGPLv2.1\n", encoding="utf-8")
+
+            out_zip = t / "win64.zip"
+            packed = package_release.build_release_zip(
+                output_zip=out_zip,
+                root=ROOT,
+                eboot=fake_eboot,
+                python_embed=py_dir,
+                ffmpeg_bin=ff_exe,
+            )
+            self.assertIn("python-embed/python.exe", packed)
+            self.assertIn("bin/ffmpeg.exe", packed)
+            self.assertIn("bin/FFMPEG-LICENSE.txt", packed)
+            with zipfile.ZipFile(out_zip, "r") as zf:
+                readme = zf.read("README.txt").decode("utf-8")
+                self.assertIn("Python and ffmpeg are bundled inside", readme)
+
 
 if __name__ == "__main__":
     unittest.main()

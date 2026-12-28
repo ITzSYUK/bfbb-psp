@@ -43,23 +43,35 @@ LEGAL_FILES = (
 FORBIDDEN_SUFFIXES = {".iso", ".gcm", ".dol", ".hip", ".hop", ".pmj", ".pss", ".bik", ".elf", ".prx", ".o", ".a"}
 FORBIDDEN_PARTS = {"rwsdk", "dolphin", "bink", "external", "iso", "reports", "archive", ".agents"}
 
-QUICK_README_TXT = """BFBB PSP Builder — Quick Start
-==============================
-
-1. Run the launcher for your OS:
-   - Windows: double-click Start-BFBB-Builder.bat
-   - Linux:   ./Start-BFBB-Builder.sh
-   - macOS:   ./Start-BFBB-Builder.command
-2. In your browser (EN / RU), select your own PS2 USA ISO (SLUS-20680)
-   and an output folder (or a connected PSP drive).
-3. Click "Build PSP Port", then copy the output folder to:
-   ms0:/PSP/GAME/BFBB_PSP/
-4. Enable ARK "Use Extra Memory" on PSP and launch from XMB!
-
-Legal Notice:
-No game assets, ISOs, or proprietary SDKs are included in this archive.
-See LICENSE and THIRD_PARTY_NOTICES.md for full attribution.
-"""
+def _make_quick_readme(*, bundled_python: bool, bundled_ffmpeg: bool) -> str:
+    extra = []
+    if bundled_python and bundled_ffmpeg:
+        extra.append("All-in-one Windows x64 package: Python and ffmpeg are bundled inside.")
+        extra.append("No extra software installation is required — just run Start-BFBB-Builder.bat.")
+    elif bundled_python:
+        extra.append("Bundled portable Python included — no Python installation required on Windows.")
+    elif bundled_ffmpeg:
+        extra.append("Bundled ffmpeg included in bin/ for FMV cutscene conversion.")
+    banner = ("\n" + "\n".join(extra) + "\n") if extra else ""
+    return (
+        "BFBB PSP Builder — Quick Start\n"
+        "==============================\n"
+        f"{banner}\n"
+        "1. Run the launcher for your OS:\n"
+        "   - Windows: double-click Start-BFBB-Builder.bat\n"
+        "   - Linux:   ./Start-BFBB-Builder.sh\n"
+        "   - macOS:   ./Start-BFBB-Builder.command\n"
+        "2. In your browser (EN / RU), select your own PS2 USA ISO (SLUS-20680)\n"
+        "   and an output folder (or a connected PSP drive).\n"
+        "3. Click \"Build PSP Port\", then copy the output folder to:\n"
+        "   ms0:/PSP/GAME/BFBB_PSP/\n"
+        "4. Enable ARK \"Use Extra Memory\" on PSP and launch from XMB!\n"
+        "\n"
+        "Legal Notice:\n"
+        "No game assets, ISOs, or proprietary SDKs are included in this archive.\n"
+        "See LICENSE and THIRD_PARTY_NOTICES.md (and bin/FFMPEG-LICENSE.txt if bundled)\n"
+        "for full attribution and licenses.\n"
+    )
 
 
 def _assert_clean_arcname(arcname: str) -> None:
@@ -111,7 +123,11 @@ def build_release_zip(
             if src.is_file():
                 add_file(src, rel)
 
-        zf.writestr("README.txt", QUICK_README_TXT.encode("utf-8"))
+        readme_txt = _make_quick_readme(
+            bundled_python=python_embed is not None,
+            bundled_ffmpeg=ffmpeg_bin is not None,
+        )
+        zf.writestr("README.txt", readme_txt.encode("utf-8"))
         packed.append("README.txt")
 
         eboot_src = eboot
@@ -141,6 +157,11 @@ def build_release_zip(
             if not ffmpeg_bin.is_file():
                 raise FileNotFoundError(f"--ffmpeg file not found: {ffmpeg_bin}")
             add_file(ffmpeg_bin, f"bin/{ffmpeg_bin.name}", executable=not ffmpeg_bin.name.lower().endswith(".exe"))
+            for lic_name in ("FFMPEG-LICENSE.txt", "LICENSE.txt", "COPYING.LGPLv2.1"):
+                lic_path = ffmpeg_bin.parent / lic_name
+                if lic_path.is_file():
+                    add_file(lic_path, "bin/FFMPEG-LICENSE.txt")
+                    break
 
     return packed
 
