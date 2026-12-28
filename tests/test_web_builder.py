@@ -130,6 +130,42 @@ class WebBuilderUnitTests(unittest.TestCase):
         self.assertEqual(web_builder.adaptive_min_for(150), 120)
         self.assertEqual(web_builder.adaptive_min_for(190), 150)
 
+    def test_production_per_scene_overrides(self):
+        psb1_winners = (
+            "BB/BB01.HOP", "BB/BB04.HOP", "BC/BC02.HOP",
+            "KF/KF01.HOP", "KF/KF02.HOP", "KF/KF05.HOP",
+            "RB/RB01.HOP", "RB/RB03.HOP",
+            "SM/SM02.HOP", "SM/SM03.HOP", "SM/SM04.HOP",
+        )
+        psb1_excluded = (
+            "KF/KF04.HOP", "SM/SM01.HOP", "HB/HB02.HOP", "HB/HB03.HOP",
+            "GY/GY03.HOP", "BB/BB02.HOP", "GY/GY02.HOP", "JF/JF02.HOP",
+            "GL/GL03.HOP", "JF/JF03.HOP", "GL/GL01.HOP", "BC/BC03.HOP",
+            "BC/BC01.HOP", "BC/BC04.HOP", "JF/JF01.HOP",
+        )
+        for rel in psb1_winners:
+            kw = web_builder.build_archive_conv_kwargs(rel, base_kw=web_builder.BASE_PRODUCTION_CONV_KW)
+            self.assertTrue(kw["merge_simp"], f"Expected PSB1 ON for {rel}")
+            self.assertTrue(kw["decimate_heavy_skins"])
+            self.assertTrue(kw["optimize_world_strips"])
+            self.assertTrue(kw["fix_broken_lodt"])
+        for rel in psb1_excluded:
+            kw = web_builder.build_archive_conv_kwargs(rel, base_kw=web_builder.BASE_PRODUCTION_CONV_KW)
+            self.assertFalse(kw["merge_simp"], f"Expected PSB1 OFF for {rel}")
+
+        for rel in ("GY/GY01.HOP", "B3/B302.HOP", "B3/B303.HOP"):
+            kw = web_builder.build_archive_conv_kwargs(rel, base_kw=web_builder.BASE_PRODUCTION_CONV_KW)
+            self.assertTrue(kw["fallback_skins_v3"], f"Expected PSK1 v3 fallback ON for {rel}")
+        self.assertFalse(
+            web_builder.build_archive_conv_kwargs("JF/JF01.HOP", base_kw=web_builder.BASE_PRODUCTION_CONV_KW)["fallback_skins_v3"]
+        )
+        self.assertTrue(
+            web_builder.build_archive_conv_kwargs("BB/BB04.HOP", base_kw=web_builder.BASE_PRODUCTION_CONV_KW)["merge_jsp"]
+        )
+        self.assertFalse(
+            web_builder.build_archive_conv_kwargs("BB/BB01.HOP", base_kw=web_builder.BASE_PRODUCTION_CONV_KW)["merge_jsp"]
+        )
+
     def test_quickmenu_cfg_and_dev_markers_cleanup(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)

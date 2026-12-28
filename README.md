@@ -115,8 +115,7 @@ To convert game data from the command line without the web UI:
 
 ```bash
 python3 tools/convert_hip_psp.py --ps2-iso "/path/to/BFBB_USA.iso" --out-dir "./out" \
-  --preset all --show-menu 1 --boot-scene HB00 \
-  --offline-all --phase4-compact --decimate-heavy-skins --optimize-world-strips --fix-broken-lodt
+  --preset all --show-menu 1 --boot-scene HB00 --production-profile
 
 python3 tools/convert_fmv_psp.py --from-ps2-iso "/path/to/BFBB_USA.iso" --out-dir "./out/FMV"
 ```

@@ -527,6 +527,19 @@ def write_runtime_configs(
     return written
 
 
+def build_archive_conv_kwargs(
+    norm_rel: str,
+    *,
+    base_kw: dict[str, Any],
+) -> dict[str, Any]:
+    """Merge base production converter flags with hardware-verified per-scene winners."""
+    kw = dict(base_kw)
+    for k, v in convert_hip_psp.production_archive_overrides(norm_rel).items():
+        if v:
+            kw[k] = True
+    return kw
+
+
 def _convert_archive_worker(job: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """Top-level picklable worker for ProcessPoolExecutor (reads ISO slice directly)."""
     iso_path = Path(job["iso_path"])
@@ -536,12 +549,27 @@ def _convert_archive_worker(job: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     out_path = Path(job["out_path"])
     conv_kw = dict(job["conv_kw"])
     verify_determinism = bool(job.get("verify_determinism", False))
+    comp_lba = job.get("companion_lba")
+    comp_size = job.get("companion_size")
 
     with iso_path.open("rb") as stream:
         stream.seek(lba * ps2_iso.SECTOR_SIZE)
         raw = stream.read(size)
+        companion_hip: bytes | None = None
+        if comp_lba is not None and comp_size is not None:
+            stream.seek(int(comp_lba) * ps2_iso.SECTOR_SIZE)
+            companion_hip = stream.read(int(comp_size))
     if len(raw) != size:
         raise FormatError(f"Short read for {norm_rel}: got {len(raw)} of {size} bytes")
+
+    if companion_hip is not None:
+        conv_kw["companion_hip_bytes"] = companion_hip
+    if job.get("boot_anim_ids") is not None:
+        conv_kw["boot_anim_ids"] = job["boot_anim_ids"]
+    if job.get("boot_opaque_tex_names") is not None:
+        conv_kw["boot_opaque_tex_names"] = job["boot_opaque_tex_names"]
+    if job.get("boot_pipe_flags") is not None:
+        conv_kw["boot_pipe_flags"] = job["boot_pipe_flags"]
 
     out_bytes, stats = convert_hip_psp.convert_hip_bytes(raw, archive_name=norm_rel, **conv_kw)
     if verify_determinism:
@@ -911,18 +939,55 @@ class BuildManager:
                 ),
             )
 
-            jobs = [
-                {
-                    "iso_path": str(iso_path),
-                    "lba": index[a.upper()].lba,
-                    "size": index[a.upper()].size,
-                    "rel": a.upper(),
-                    "out_path": str(out_dir / a.upper()),
-                    "conv_kw": conv_kw,
-                    "verify_determinism": verify_det,
-                }
+            # Pre-scan BOOT.HIP + PLAT.HIP once when any archive uses PSB1 (--merge-simp).
+            per_arch_kws = {
+                a.upper(): build_archive_conv_kwargs(a.upper(), base_kw=conv_kw)
                 for a in archives
-            ]
+            }
+            need_simp_ctx = any(kw.get("merge_simp", False) for kw in per_arch_kws.values())
+            boot_anim_ids: set[int] | None = None
+            boot_opaque_tex_names: set[str] | None = None
+            boot_pipe_flags: dict[int, int] | None = None
+            if need_simp_ctx:
+                self._update(
+                    stage="convert",
+                    progress=4.0,
+                    current_file="BOOT.HIP / PLAT.HIP",
+                    log="Indexing shared BOOT.HIP + PLAT.HIP tables for PSB1 static prop batching...",
+                )
+                boot_anim_ids, boot_opaque_tex_names, boot_pipe_flags = (
+                    convert_hip_psp.collect_boot_simp_context(
+                        iso_path, index, rgba32_mode=conv_kw["rgba32_mode"]
+                    )
+                )
+
+            jobs = []
+            for a in archives:
+                norm_rel = a.upper()
+                akw = per_arch_kws[norm_rel]
+                comp_lba = None
+                comp_size = None
+                if akw.get("merge_simp", False) and norm_rel.endswith(".HOP"):
+                    hip_rel = norm_rel[:-4] + ".HIP"
+                    if hip_rel in index:
+                        comp_lba = index[hip_rel].lba
+                        comp_size = index[hip_rel].size
+                jobs.append(
+                    {
+                        "iso_path": str(iso_path),
+                        "lba": index[norm_rel].lba,
+                        "size": index[norm_rel].size,
+                        "rel": norm_rel,
+                        "out_path": str(out_dir / norm_rel),
+                        "conv_kw": akw,
+                        "verify_determinism": verify_det,
+                        "companion_lba": comp_lba,
+                        "companion_size": comp_size,
+                        "boot_anim_ids": boot_anim_ids if akw.get("merge_simp", False) else None,
+                        "boot_opaque_tex_names": boot_opaque_tex_names if akw.get("merge_simp", False) else None,
+                        "boot_pipe_flags": boot_pipe_flags if akw.get("merge_simp", False) else None,
+                    }
+                )
 
             conv_start = time.monotonic()
             done_arch = 0

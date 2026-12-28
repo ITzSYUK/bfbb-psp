@@ -160,6 +160,87 @@ ARCHIVE_PRESETS = {
     "all": ALL_ARCHIVES,
 }
 
+# Hardware-proven & PPSSPP A/B per-scene production overrides (PSP-3000 / ARK5):
+# - PSB1 (--merge-simp) ONLY on the 11 proven winners (excludes KF04, SM01, HB02, HB03,
+#   and the 11 rejected scenes GY03/BB02/GY02/JF02/GL03/JF03/GL01/BC03/BC01/BC04/JF01).
+PRODUCTION_MERGE_SIMP_ARCHIVES = frozenset({
+    "BB/BB01.HOP",
+    "BB/BB04.HOP",
+    "BC/BC02.HOP",
+    "KF/KF01.HOP",
+    "KF/KF02.HOP",
+    "KF/KF05.HOP",
+    "RB/RB01.HOP",
+    "RB/RB03.HOP",
+    "SM/SM02.HOP",
+    "SM/SM03.HOP",
+    "SM/SM04.HOP",
+})
+# - PSK1 v3 fallback for skinned meshes exceeding PSK1 v4 limits (GY01 Dutchman, B302/B303).
+PRODUCTION_FALLBACK_V3_ARCHIVES = frozenset({
+    "B3/B302.HOP",
+    "B3/B303.HOP",
+    "GY/GY01.HOP",
+})
+# - Spatial JSP peer merge proven on BB04.
+PRODUCTION_MERGE_JSP_ARCHIVES = frozenset({
+    "BB/BB04.HOP",
+})
+
+
+def production_archive_overrides(archive_rel: str) -> dict[str, bool]:
+    """Return per-archive production optimization overrides matching PSP-3000 hardware builds."""
+    norm = archive_rel.replace("\\", "/").lstrip("/").upper()
+    out: dict[str, bool] = {}
+    if norm in PRODUCTION_MERGE_SIMP_ARCHIVES:
+        out["merge_simp"] = True
+    if norm in PRODUCTION_FALLBACK_V3_ARCHIVES:
+        out["fallback_skins_v3"] = True
+    if norm in PRODUCTION_MERGE_JSP_ARCHIVES:
+        out["merge_jsp"] = True
+    return out
+
+
+def collect_boot_simp_context(
+    ps2_iso_path: Path,
+    index: dict,
+    *,
+    rgba32_mode: str = "compact",
+) -> tuple[set[int], set[str], dict[int, int]]:
+    """Scan BOOT.HIP + PLAT.HIP once to gather shared animation/opaque/PIPT tables for PSB1."""
+    boot_anim_ids: set[int] = set()
+    boot_opaque_tex_names: set[str] = set()
+    boot_pipe_flags: dict[int, int] = {}
+    for shared_name in ("BOOT.HIP", "PLAT.HIP"):
+        if shared_name not in index:
+            continue
+        sh_parsed = _parse_hip_full(ps2_iso.read_iso_file(ps2_iso_path, index, shared_name))
+        for baid in sh_parsed["asset_order"]:
+            ba = sh_parsed["assets"][baid]
+            if ba["type"] in ("ANIM", "ALST", "ATBL"):
+                boot_anim_ids.add(baid)
+            elif ba["type"] == "PIPT" and len(ba["payload"]) >= 4:
+                praw = ba["payload"]
+                pcnt = struct.unpack_from("<I", praw, 0)[0]
+                if 4 + pcnt * 12 <= len(praw):
+                    for pi in range(pcnt):
+                        pmid, psub, ppf = struct.unpack_from("<3I", praw, 4 + pi * 12)
+                        if psub & 1:
+                            boot_pipe_flags[pmid] = boot_pipe_flags.get(pmid, 0) | ppf
+            elif ba["type"] == "RWTX" and ba["payload"]:
+                try:
+                    dname = ba["adbg"]["name"] if ba["adbg"] else ""
+                    cblob, cmeta = ps2_texture.convert_ps2_rwtx_to_psp(
+                        ba["payload"], fallback_name=dname, rgba32_mode=rgba32_mode, offline_mips=False
+                    )
+                    if cmeta.get("empty"):
+                        continue
+                    if ps2_texture.psp_rwtx_is_opaque(cblob, cmeta):
+                        boot_opaque_tex_names.add(cmeta["name"].lower())
+                except Exception:
+                    pass
+    return boot_anim_ids, boot_opaque_tex_names, boot_pipe_flags
+
 SECTOR_ALIGN = 2048
 PKR_LTYPE_SRAM = 6
 PKR_LTYPE_CUTSCENE = 8
@@ -987,10 +1068,21 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Enable Phase 4 compact optimizations (--clean-jsp-degen --compact-modl-v6 --compact-skins-v4)",
     )
+    parser.add_argument(
+        "--production-profile",
+        action="store_true",
+        help="Apply full PSP-3000 hardware-verified profile (--offline-all --phase4-compact --decimate-heavy-skins --optimize-world-strips --fix-broken-lodt + per-scene PSB1/PSK1v3/JSP-merge winners)",
+    )
     parser.add_argument("--boot-scene", default=None, help="Override BOOT= in SB.INI (default: HB00 for menu/stage5 with HB00, else HB02)")
     parser.add_argument("--show-menu", type=int, choices=(0, 1), default=0, help="Override ShowMenuOnBoot in SB.INI (default: 0)")
     parser.add_argument("--verify-determinism", action="store_true", help="Re-convert first archive and assert identical SHA-256")
     args = parser.parse_args(argv)
+    if args.production_profile:
+        args.offline_all = True
+        args.phase4_compact = True
+        args.decimate_heavy_skins = True
+        args.optimize_world_strips = True
+        args.fix_broken_lodt = True
     if args.offline_all:
         args.offline_world_strips = True
         args.offline_mips = True
@@ -1082,35 +1174,14 @@ def main(argv: list[str] | None = None) -> int:
         boot_anim_ids: set[int] = set()
         boot_opaque_tex_names: set[str] = set()
         boot_pipe_flags: dict[int, int] = {}
-        if args.merge_simp:
-            for shared_name in ("BOOT.HIP", "PLAT.HIP"):
-                if shared_name not in index:
-                    continue
-                sh_parsed = _parse_hip_full(ps2_iso.read_iso_file(args.ps2_iso, index, shared_name))
-                for baid in sh_parsed["asset_order"]:
-                    ba = sh_parsed["assets"][baid]
-                    if ba["type"] in ("ANIM", "ALST", "ATBL"):
-                        boot_anim_ids.add(baid)
-                    elif ba["type"] == "PIPT" and len(ba["payload"]) >= 4:
-                        praw = ba["payload"]
-                        pcnt = struct.unpack_from("<I", praw, 0)[0]
-                        if 4 + pcnt * 12 <= len(praw):
-                            for pi in range(pcnt):
-                                pmid, psub, ppf = struct.unpack_from("<3I", praw, 4 + pi * 12)
-                                if psub & 1:
-                                    boot_pipe_flags[pmid] = boot_pipe_flags.get(pmid, 0) | ppf
-                    elif ba["type"] == "RWTX" and ba["payload"]:
-                        try:
-                            dname = ba["adbg"]["name"] if ba["adbg"] else ""
-                            cblob, cmeta = ps2_texture.convert_ps2_rwtx_to_psp(
-                                ba["payload"], fallback_name=dname, rgba32_mode=args.rgba32_mode, offline_mips=False
-                            )
-                            if cmeta.get("empty"):
-                                continue
-                            if ps2_texture.psp_rwtx_is_opaque(cblob, cmeta):
-                                boot_opaque_tex_names.add(cmeta["name"].lower())
-                        except Exception:
-                            pass
+        need_simp_ctx = args.merge_simp or (
+            args.production_profile
+            and any(a.replace("\\", "/").lstrip("/").upper() in PRODUCTION_MERGE_SIMP_ARCHIVES for a in args.archives)
+        )
+        if need_simp_ctx:
+            boot_anim_ids, boot_opaque_tex_names, boot_pipe_flags = collect_boot_simp_context(
+                args.ps2_iso, index, rgba32_mode=args.rgba32_mode
+            )
 
         # Convert SB.INI
         raw_ini = ps2_iso.read_iso_file(args.ps2_iso, index, "SB.INI")
@@ -1127,8 +1198,12 @@ def main(argv: list[str] | None = None) -> int:
         for idx, rel in enumerate(args.archives):
             norm_rel = rel.replace("\\", "/").lstrip("/").upper()
             raw = ps2_iso.read_iso_file(args.ps2_iso, index, norm_rel)
+            per_arch = production_archive_overrides(norm_rel) if args.production_profile else {}
+            arch_merge_simp = args.merge_simp or per_arch.get("merge_simp", False)
+            arch_merge_jsp = args.merge_jsp or per_arch.get("merge_jsp", False)
+            arch_fallback_v3 = args.fallback_skins_v3 or per_arch.get("fallback_skins_v3", False)
             companion_hip: bytes | None = None
-            if args.merge_simp and norm_rel.endswith(".HOP"):
+            if arch_merge_simp and norm_rel.endswith(".HOP"):
                 hip_rel = norm_rel[:-4] + ".HIP"
                 if hip_rel in index:
                     companion_hip = ps2_iso.read_iso_file(args.ps2_iso, index, hip_rel)
@@ -1138,7 +1213,7 @@ def main(argv: list[str] | None = None) -> int:
                 indexed_jsp=args.indexed_jsp,
                 offline_world_strips=args.offline_world_strips,
                 optimize_world_strips=args.optimize_world_strips,
-                merge_jsp=args.merge_jsp,
+                merge_jsp=arch_merge_jsp,
                 regroup_jsp=args.regroup_jsp,
                 fix_broken_lodt=args.fix_broken_lodt,
                 offline_pvs=args.offline_pvs,
@@ -1146,11 +1221,11 @@ def main(argv: list[str] | None = None) -> int:
                 offline_skins=args.offline_skins,
                 offline_skins_w8=args.offline_skins_w8,
                 compact_skins_v4=args.compact_skins_v4,
-                fallback_skins_v3=args.fallback_skins_v3,
+                fallback_skins_v3=arch_fallback_v3,
                 no_skin_strips=args.no_skin_strips,
                 decimate_heavy_skins=args.decimate_heavy_skins,
                 sanitize_skins=args.sanitize_skins,
-                merge_simp=args.merge_simp,
+                merge_simp=arch_merge_simp,
                 compact_verts=args.compact_verts,
                 static_24b=args.static_24b,
                 compact_modl_v6=args.compact_modl_v6,
