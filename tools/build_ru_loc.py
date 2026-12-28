@@ -130,7 +130,7 @@ MANUAL_OVERRIDES: dict[str, str] = {
     "8864AE3E": "{red=.3}{blue=0}{green=0}Кассир: {reset:color}",
     "1B72D030": "{red=.3, blue=0, green=0}Летучий Голландец: {reset:color}",
     "12C22758": "{i:boattendant_name_text}Приятного просмотра!{signal:1;need}",
-    "37C3ED46": "pc}{i:spongebob_name_text}Попался, Бабл-Бадди!",
+    "37C3ED46": "{sound:sbhb01024;speaker=pc}{i:spongebob_name_text}Попался, Бабл-Бадди!",
     "4C5ECE3F": "{sound:BOHB001_c}{i:boattendant_name_text}Здравствуйте, сэр, чем я могу помочь?{page_break}{sound:sbhb01036;speaker=pc}{i:spongebob_name_text}Один билет в кино, любезнейший.{page_break}Заплатить 40 000 блестяшек за вход в {i:keyword}Кинотеатр{reset:c}?{wait;prompt=yesno}",
     "65BF2EE7": "{i:boattendant_name_text}Здравствуйте, сэр, чем я могу помочь?{page_break}{insert:spongebob_name_text}Один билет в кино, любезнейший.{page_break}{i:boattendant_name_text}Да, сэр.{page_break}Заплатить 40 000 блестяшек за вход в Кинотеатр?{wait;prompt=yesno}",
     "D4F84AE7": "{i:boattendant_name_text}Здравствуйте, сэр, чем я могу помочь?{page_break}{sound:sbhb01036;speaker=pc}{insert:spongebob_name_text}Один билет в кино, любезнейший.{page_break}{i:boattendant_name_text}Да, сэр.{page_break}Заплатить 40 000 блестяшек за вход в Кинотеатр?{wait;prompt=yesno}",
@@ -194,18 +194,20 @@ MANUAL_OVERRIDES: dict[str, str] = {
     "06DECE17": "Memory Stick 1",
     "186C8468": "Memory Stick 2",
     "095FFA03": "Недостаточно места на Memory Stick {var:BadCard}.{n}{i:ps2_save_size}.{n}{n}Вы хотите начать игру?{n}{n}{n}{n}{font=0}{w*1.5}{h*1.5}{i:button_picture_03}Нет{n}{i:button_picture_01}Да",
+    "GL02:095FFA03": "Недостаточно места на Memory Stick {var:BadCard}.{n}{i:ps2_save_size}. ({c=ffdc141a}Доступно {var:BadCardAvailable} КБ.{~:c}){n}{n}Вы хотите начать игру?{n}{n}{n}{n}{font=0}{w*1.5}{h*1.5}{i:button_picture_03}Нет{n}{i:button_picture_01}Да",
+    "GY03:095FFA03": "Недостаточно места на Memory Stick {var:BadCard}.{n}{i:ps2_save_size}. ({c=ffdc141a}Доступно {var:BadCardAvailable} КБ.{~:c}){n}{n}Вы хотите начать игру?{n}{n}{n}{n}{font=0}{w*1.5}{h*1.5}{i:button_picture_03}Нет{n}{i:button_picture_01}Да",
     "12458879": "{red=.3}{blue=0}{green=0}Автосохранение...{~:c}{n}{n}Не извлекайте Memory Stick и не выключайте PSP.",
     "15BAB430": "Управление PSP не обнаружено.{n}Проверьте кнопки PSP и нажмите {i:ui_accept} для продолжения.",
     "176D0414": "Управление PSP не обнаружено.{n}Проверьте кнопки PSP и нажмите {i:ui_accept} для продолжения.",
     "1D743076": "Внимание: {var:MCAccessType}...{n}Не извлекайте Memory Stick и не выключайте PSP.",
     "32BA1673": "Нет сохранений {i:game_name} на Memory Stick {var:BadCard}",
     "3A7E1867": "Memory Stick не вставлена. {i:ps2_save_size}. Вы хотите начать игру?{n}{n}{n}{n}{font=0}{w*1.5}{h*1.5}{i:button_picture_03}Нет{n}{i:button_picture_01}Да",
-    "3EDB7748": "{i:keyword}Ошибка автосохранения!{~:c}{n}Недостаточно места на Memory Stick. {i:ps2_save_text}. {i:autosave} {i:keyword}выключено{~:c}. {i:blacktext}Чтобы снова включить {i:autosave}, откройте {red=0}{blue=0}{green=0.2}Настройки{~:c} в меню {red=0}{blue=0}{green=0.2}Паузы{~:c} и сохраните игру.{n}{i:ui_accept} — Продолжить без сохранения.",
+    "3EDB7748": "{i:keyword}Ошибка автосохранения!{~:c}{n}Недостаточно места на Memory Stick. {i:ps2_save_text}. Функция {i:autosave} {i:keyword}выключена{~:c}. {i:blacktext}Чтобы снова включить {i:autosave}, откройте {red=0}{blue=0}{green=0.2}Настройки{~:c} в меню {red=0}{blue=0}{green=0.2}Паузы{~:c} и сохраните игру.{n}{i:ui_accept} — Продолжить без сохранения.",
     "518A80F6": "{c=ffff0000}Ошибка загрузки!{~:c}{n}Не удалось загрузить данные!{n}Проверьте Memory Stick и попробуйте снова.",
-    "59A30053": "{i:keyword}Ошибка автосохранения!{~:c}{n}Memory Stick была {i:keyword}извлечена{~:c}. {i:autosave} {i:keyword}выключено{~:c}. {i:blacktext}Чтобы снова включить {i:autosave}, откройте {red=0}{blue=0}{green=0.2}Настройки{~:c} в меню {red=0}{blue=0}{green=0.2}Паузы{~:c} и сохраните игру.{n}{i:ui_accept} — Продолжить без сохранения.",
+    "59A30053": "{i:keyword}Ошибка автосохранения!{~:c}{n}Memory Stick была {i:keyword}извлечена{~:c}. Функция {i:autosave} {i:keyword}выключена{~:c}. {i:blacktext}Чтобы снова включить {i:autosave}, откройте {red=0}{blue=0}{green=0.2}Настройки{~:c} в меню {red=0}{blue=0}{green=0.2}Паузы{~:c} и сохраните игру.{n}{i:ui_accept} — Продолжить без сохранения.",
     "5FAB3CCC": "Вставьте Memory Stick.",
     "653A7A0A": "Сохранения не найдены. Вставьте Memory Stick.",
-    "70E97F8A": "{i:keyword}Ошибка автосохранения!{~:c}{n}Memory Stick была {i:keyword}заменена{~:c}. {i:autosave} {i:keyword}выключено{~:c}. {i:blacktext}Чтобы снова включить {i:autosave}, откройте {red=0}{blue=0}{green=0.2}Настройки{~:c} в меню {red=0}{blue=0}{green=0.2}Паузы{~:c} и сохраните игру.{n}{i:ui_accept} — Продолжить без сохранения.",
+    "70E97F8A": "{i:keyword}Ошибка автосохранения!{~:c}{n}Memory Stick была {i:keyword}заменена{~:c}. Функция {i:autosave} {i:keyword}выключена{~:c}. {i:blacktext}Чтобы снова включить {i:autosave}, откройте {red=0}{blue=0}{green=0.2}Настройки{~:c} в меню {red=0}{blue=0}{green=0.2}Паузы{~:c} и сохраните игру.{n}{i:ui_accept} — Продолжить без сохранения.",
     "73C65CD7": "Внимание: {var:MCAccessType}...{n}Не извлекайте Memory Stick и не выключайте PSP.",
     "99835C9D": "Настройте экран аналоговым стиком или кнопками направления.",
     "9B02BB22": "Memory Stick не найдена. Пожалуйста, вставьте Memory Stick.",
@@ -220,7 +222,9 @@ MANUAL_OVERRIDES: dict[str, str] = {
     "D44ABFBC": "На Memory Stick не найдено файлов сохранения.",
     "DFCAEEF5": "Управление PSP не отвечает. Проверьте PSP, чтобы продолжить игру.",
     "E2A29B76": "Внимание: {var:MCAccessType}...{n}Не извлекайте Memory Stick и не выключайте PSP.",
-    "E4650EF2": "{i:keyword}Ошибка автосохранения!{~:c}{n}Memory Stick {i:keyword}не отформатирована{~:c}. {i:autosave} {i:keyword}выключено{~:c}. {i:blacktext}Чтобы снова включить {i:autosave}, откройте {red=0}{blue=0}{green=0.2}Настройки{~:c} в меню {red=0}{blue=0}{green=0.2}Паузы{~:c} и сохраните игру.{n}{i:ui_accept} — Продолжить без сохранения.",
+    "E4650EF2": "{i:keyword}Ошибка автосохранения!{~:c}{n}Memory Stick {i:keyword}не отформатирована{~:c}. Функция {i:autosave} {i:keyword}выключена{~:c}. {i:blacktext}Чтобы снова включить {i:autosave}, откройте {red=0}{blue=0}{green=0.2}Настройки{~:c} в меню {red=0}{blue=0}{green=0.2}Паузы{~:c} и сохраните игру.{n}{i:ui_accept} — Продолжить без сохранения.",
+    "DF7C1507": "Для сохранения данных нужно минимум {c=ff00d244}{var:MCPS2MinSpace} КБ{~:c}. Для всех трёх сохранений может потребоваться до {c=ff00d244}{var:MCPS2MaxSpace} КБ{~:c}.",
+    "DF9D5587": "Для сохранения данных нужно минимум {i:keyword}{var:MCPS2MinSpace} КБ{~:c}. Для всех трёх сохранений может потребоваться до {i:keyword}{var:MCPS2MaxSpace} КБ{~:c}.",
     "E4FC4F89": "{c=ffff0000}Ошибка сохранения!{~:c}{n}Не удалось сохранить данные!{n}Проверьте Memory Stick и попробуйте снова.",
     "E839AAE4": "Вы точно хотите отформатировать Memory Stick?",
     "EB394F28": "Memory Stick не найдена. Пожалуйста, вставьте Memory Stick.",
@@ -244,6 +248,119 @@ MANUAL_OVERRIDES: dict[str, str] = {
     "D177C73F": "R — Идти на площадку",
     "E8F2965B": "R — Войти на чердак",
     "F98BB0A6": "R — Перейти ко входу",
+    # Remaining 51+ ViT Co 4-byte slot overflows & truncations repaired completely:
+    "BB02:55581C74": "{i:keyword}Напоминание:{reset:c} чтобы перелететь широкие провалы, используйте скольжение на лассо, а затем качели на лассо.",
+    "BB02:574ACA60": "{i:keyword}Напоминание:{reset:c} Сэнди может скользить по склонам так же, как и СпанчБоб.",
+    "BB03:2FDBA839": "Вы готовы, дети?{page_break}На старт...{page_break}Вперёд!!!",
+    "DB04:2FDBA839": "Вы готовы, дети?{page_break}На старт...{page_break}Вперёд!!!",
+    "HB05:2FDBA839": "{teleport}Вы готовы, дети?{page_break}На старт...{page_break}Вперёд!!!",
+    "HB07:2FDBA839": "Вы готовы, дети?{page_break}На старт...{page_break}Вперёд!!!",
+    "BC01:74E794F5": "Используйте {i:keyword}шар-боулинг{reset:c}, чтобы вращать {i:keyword}колесо{reset:c}. Бейте по одной стороне лопасти, чтобы оно повернулось.",
+    "BC02:03A7AC42": "Вам нужно 2300 блестяшек, чтобы накормить моллюска.",
+    "DB01:03A7AC41": "Вам нужно 1000 блестяшек, чтобы накормить моллюска.",
+    "DB01:03A7AC42": "Вам нужно 1000 блестяшек, чтобы накормить моллюска.",
+    "DB01:03A7AC43": "Вам нужно 1000 блестяшек, чтобы накормить моллюска.",
+    "BC02:4E18ABCD": "{sound:BBBC028}{insert:barnacleboy_name_text}Где бы теперь достать немного соли для ванн?",
+    "DB02:49556BBF": "{sound:SBG01120_a;speaker=pc}{insert:spongebob_name_text}Привет, Планктон.{page_break}{sound:PLG006}{insert:plankton_name_text}СпанчБоб, мой лучший (и единственный) слуга.",
+    "DB02:63C26EEC": "{sound:PLDB02007}{insert:plankton_name_text}Никто не любит тех, кто сдаётся. Поэтому все меня и ненавидят. Попробуй ещё раз.",
+    "GL01:8C07FD9B": "Вам нужно 2200 блестяшек, чтобы накормить моллюска и бросить вызов драконам.",
+    "GL01:A37F14EA": "{sound:BUBGL006}{insert:bubble_buddy_name_text}Отличная работа, СпанчБоб.",
+    "GL01:DB7C5596": "{sound:BUBGL006}{insert:bubble_buddy_name_text}Отличная работа, СпанчБоб.",
+    "HB01:0911F1A3": "Возвращайся, когда будешь готов к обмену.",
+    "HB01:2A40D669": "Вам нужно 30 {i:keyword}золотых лопаток{reset:c} для входа на Песчаную гору.",
+    "HB01:652F5C7F": "Вам нужно 10 золотых лопаток, чтобы открыть эти ворота.",
+    "HB01:7D4864FE": "Вам нужно 40 {i:keyword}золотых лопаток{reset:c} для входа в эту область.",
+    "HB01:81C4198B": "Вам нужно 15 {i:keyword}золотых лопаток{reset:c} для входа в эту область.",
+    "HB01:9B08F23E": "Вам нужно 75 {i:keyword}золотых лопаток{reset:c} для входа в эту область.",
+    "JF01:AA2DB217": "{sound:Happy001_a}{signal:1}{insert:gary_name_text}Мяу.{teleport}{page_break}{signal:2}{sound:SBJF01009_b;speaker=pc}{insert:spongebob_name_text}Правильно говоришь, Гэри!",
+    "JF02:57324E66": "Патрик также может использовать {i:keyword}фрукты{reset:c}, чтобы побеждать роботов.",
+    "JF03:71DB8325": "{sound:MKJF003}{insert:mrkrabs_name_text}Чего же ты ждёшь, мальчик? Достань этого {i:keyword}короля медуз{reset:c}!{page_break}{sound:SBJF01025;speaker=pc}{insert:spongebob_name_text}Есть, сэр!",
+    "JF03:8C07FD9B": "Вам нужно 2000 блестяшек, чтобы накормить моллюска и открыть ворота.",
+    "JF04:27B1098B": "{sound:LLJF003}{insert:larry_name_text}Видишь, ничего сложного. Ты сможешь всё, если приложишь ум и силу!",
+    "JF04:EBADEF10": "{sound:LLJF003}{insert:larry_name_text}Видишь, ничего сложного. Ты сможешь всё, если приложишь ум и силу!",
+    "JF04:99A69087": "Я сказал, убирайся.",
+    "JF04:A37F14EA": "{sound:BUBJF003}{insert:bubble_buddy_name_text}Отличная работа, маленький жёлтый друг.",
+    "JF04:DB7C5596": "{sound:BUBJF003}{insert:bubble_buddy_name_text}Отличная работа, маленький жёлтый друг.",
+    "KF02:B738D4A1": "{sound:PSKF02006;speaker=pc}{insert:patrick_name_text}Простите, я ещё не разбил все 3 {i:keyword}ящика{reset:c}, Мр. Крабс.{pb}{sound:MKKF003}{insert:mrkrabs_name_text}Уверен, найдёшь, сынок. Но время — деньги, так что хватит тратить мои деньги!",
+    "KF05:0E8E52B4": "Вы победили!{n}Вернитесь к Морскому Супермену за наградой.",
+    "KF05:AF1FF3CC": "Вы проиграли.{n}Попробуйте снова.",
+    "RB01:AF1FF3CC": "Слишком медленно.{n}Попробуйте снова.",
+    "SM02:AF1FF3CC": "Вы проиграли.{n}Попробуйте снова.",
+    "SM03:AF1FF3CC": "Вы проиграли.{n}Попробуйте снова.",
+    "SM04:AF1FF3CC": "Вы проиграли.{n}Попробуйте снова.",
+    "SM01:F44EFC3C": "{sound:SCGB01101B;speaker=pc}{insert:sandy_name_text}Приветик, Сквидвард.{page_break}{sound:SQG011}{insert:squidward_name_text}Ну почему у меня не может быть выходного?!",
+    # Truncated MNU4 / pause task / level / options labels:
+    "1CD2E41A": "Вы можете использовать этот телепорт, когда откроете обе коробки.",
+    "1EF95704": "Победить роботов: холм Гуппи",
+    "1EF95706": "Победить роботов: холм Камбалы",
+    "1EF95708": "Победить роботов: Песчаная гора",
+    "57B02A6F": "Достать Сквидварда",
+    "57B06D75": "Прыжки на резинке!",
+    "57B0B07E": "Изучить приёмы Сэнди",
+    "57B0B083": "Экстремальный прыжок",
+    "57B0F38C": "Скольжение под причалом",
+    "57B1BCA8": "Победить Креветку",
+    "57B1FFAA": "Морозный прыжок",
+    "57B1FFAC": "Победить роботов: холм Гуппи",
+    "57B1FFAE": "Победить роботов: холм Камбалы",
+    "57B1FFB0": "Победить роботов: Песчаная гора",
+    "57D23503": "Скольжение по водорослям",
+    "57D23504": "Рекорд Морского Супермена",
+    "57D2780B": "Уничтожить корабль роботов",
+    "57D2BB11": "Скольжение по-техасски",
+    "6537C395": "Громкость{n}звуков",
+    "6A8C8FF2": "Лаборатория Чам Бакет",
+    "6C9F13F3": "Настройка{n}экрана",
+    "EA29C22D": "Громкость{n}музыки",
+    "B1A3D0F0": "Мир Перчаток",
+    "1DC2C753": "Дилемма Патрика",
+    "GY03:01ECF70F": "Не удалось выполнить задание.",
+    "E1AE13A0": "Очень нестабильное существо. Остерегайтесь его вонючего дыхания. Любит жевать игрушки, прохожих и мимов.",
+    "BOOT:316C88C2": "{i:text_button_grey_01} {c*80808080}Нырок{~:c}  {i:button_bungee_exit} Выход",
+    "BOOT:B94BBB4A": "{i:button_bungee_dive} Нырок  {i:button_bungee_exit} Выход",
+    # Mixed Cyrillic/Latin & pirate errors & missing formatting tags:
+    "5702EB38": "{signal:1}Чтобы узнать достижения СпанчБоба на уровне, нажмите кнопку {i:keyword}START{reset:color}. В режиме {i:keyword}Паузы{reset:color} нажимайте вверх или вниз, чтобы посмотреть прогресс по уровням. Влево или вправо показывают подсказки о каждой {i:keyword}золотой лопатке{reset:color}. Нажав кнопку {insert:button_continue_text} на подсказке, СпанчБоб может взять такси прямо туда из любого места игры.",
+    "C742C5F3": "Выполнить задание 1.",
+    "C742C5F4": "Выполнить задание 2.",
+    "C742C5F5": "Выполнить задание 3.",
+    "C742C5F6": "Выполнить задание 4.",
+    "C742C5F7": "Выполнить задание 5.",
+    "C742C5F8": "Выполнить задание 6.",
+    "C742C5F9": "Выполнить задание 7.",
+    "C742C5FA": "Выполнить задание 8.",
+    "D465C574": "Выполнить задание 1.",
+    "D465C575": "Выполнить задание 2.",
+    "D465C576": "Выполнить задание 3.",
+    "D465C577": "Выполнить задание 4.",
+    "D465C578": "Выполнить задание 5.",
+    "D465C579": "Выполнить задание 6.",
+    "D465C57A": "Выполнить задание 7.",
+    "D465C57B": "Выполнить задание 8.",
+    "0C47B8FF": "СпанчБоб должен уметь надувать пузыри, чтобы сыграть в {i:keyword}скибол{reset:c}.",
+    "0D6D43E4": "{signal:2}{teleport}{sound:MKHB001_b}{i:mrkrabs_name_text}СпанчБоб, из-за этих роботов Красти Краб теряет деньги, как тонущий корабль. А если не будет Красти Краб, то не будет и работы для тебя!{page_break}{signal:3}{sound:SBHB001;speaker=pc}{insert:spongebob_name_text}Не-не-не будет работы?{page_break}{signal:4}{sound:MKHB002}{i:mrkrabs_name_text}Но потому, что ты такой доверчивый, я помогу тебе и получу с этого небольшую прибыль. У меня есть несколько {i:keyword}золотых лопаток{reset:c}, которые я могу обменять на блестяшки.{page_break}{signal:3}{sound:SBHB002;speaker=pc}{insert:spongebob_name_text}Обменяете?!{page_break}{signal:4}{sound:MKHB003}{i:mrkrabs_name_text}Конечно, для этого и нужны хозяева! Тем более, эти блестяшки стоят кучу денег!",
+    "1689833B": "{signal:1}{sound:BUBGL001}{insert:bubble_buddy_name_text}СпанчБоб, я слышал, ты собираешь {i:keyword}золотые лопатки{reset:c}.{teleport}{page_break}{signal:2}{sound:SBGL007;speaker=pc}{insert:spongebob_name_text}Да, Бабл-Бадди. Ты не видел ни одной?{page_break}{signal:3}{sound:BUBGL002}{insert:bubble_buddy_name_text}Почему же, мы тут строили песчаные замки, и кто-то оставил {i:keyword}золотую лопатку{reset:c} на самой верхушке.{wait:3;prompt}{signal:7}{wait:1.1;prompt}{signal:8}{page_break}{signal:4}{sound:SBGL008_b;speaker=pc}{insert:spongebob_name_text}Если бы у меня был замок, я бы назвал его Бургерград III, и каждый понедельник там была бы распродажа выпечки.{page_break}{signal:5}{sound:BUBGL003}{insert:bubble_buddy_name_text}Э-э-э... А {i:keyword}золотая лопатка{reset:c}?{page_break}{signal:2}{sound:SBGL009;speaker=pc}{insert:spongebob_name_text}А, наверху песчаного замка! Точно! Её будет легко достать.{page_break}{signal:5}{sound:BUBGL004_c}{insert:bubble_buddy_name_text}Что ж, посмотри сам.{signal:6;need}",
+    "43934205": "Это {i:keyword}автобусная остановка{reset:c}. Здесь можно переключаться между СпанчБобом и Патриком на {i:keyword}автобусных остановках{reset:c}.",
+    "5A1C1F6D": "{signal:0}{teleport}{sound:sbhb01012;speaker=pc}{i:spongebob_name_text}Прости, Планктон, но лаборатория {i:keyword}Чам Бакет{reset:c} закрыта. Даже не знаю, соберу ли я достаточно {i:keyword}золотых лопаток{reset:c}, чтобы попасть туда!{page_break}{signal:1}{signal:3}{sound:PLN013}{i:plankton_name_text}Да, это система безопасности {i:keyword}Чам Бакет{reset:c}. Я сам её сделал — моя гордость. Она должна была не впускать толпы немытых. Но я не думал, что останусь снаружи.{signal:4}{page_break}{signal:2}{sound:sbhb01013;speaker=pc}{i:spongebob_name_text}И что теперь делать, Планктон?{page_break}{signal:1}{sound:PLN014}{i:plankton_name_text}Мы (в смысле «ты») должны найти эти {i:keyword}золотые лопатки{reset:c}! Иначе я никогда не вернусь в {i:keyword}Чам Бакет{reset:c} и не верну контроль над роботами.{page_break}{signal:2}{sound:sbhb01014;speaker=pc}{i:spongebob_name_text}Что ты сказал?{page_break}{signal:1}{sound:PLN015}{i:plankton_name_text}Ой, э-э-э, я сказал «вернуться в {i:keyword}Чам Бакет{reset:c} и помыть все кастрюли»? Да.{page_break}{signal:2}{signal:13}{turn on VILLAGER_NPC_09}{sound:sbhb01015;speaker=pc}{i:spongebob_name_text}Хм, что-то здесь нечисто.",
+    "72DA2702": "Когда СпанчБоб коснётся этого мяча,{n}он превратится в {i:keyword}спанч-мяч{reset:c}.{page_break}В образе {i:keyword}спанч-мяча{reset:c} можно быстро катиться,{n}но нельзя делать ничего другого.{page_break}Если вы получите урон или нажмёте любую кнопку, то вернётесь в обычную форму.",
+    "810DF218": "Если применить {i:keyword}удар пузыря{reset:c} на этом {i:keyword}трамплине{reset:c},{n}вы прыгнете выше обычного.",
+    "949DBE6F": "СпанчБоб может {i:keyword}запрыгивать{reset:c} на стены, когда появляется этот знак. {i:keyword}Прыгните{reset:c} к стене и нажмите {i:button_jump_text}, чтобы снова {i:keyword}прыгнуть{reset:c}.",
+    "AA8E8198": "{signal:1}СпанчБоб может видеть свою статистику, нажав кнопку {insert:button_status_text}. Число вверху справа показывает количество {i:keyword}блестяшек{reset:color}. Вверху в центре — {i:keyword}золотые лопатки{reset:color}. Внизу справа — {n}{i:keyword}потерянные носки Патрика{reset:color}. Вверху слева — количество {i:keyword}труселей{reset:color} СпанчБоба.",
+    "AAA44214": "{c=ff646464}{~:c}< > Изменить",
+    "E464A59D": "{c=ff646464}{~:c}< > Изменить",
+    "AFD89E4A": "{teleport}{signal:1}{signal:8}{signal:7;need}{sound:MCBC009}{insert:mermalair_name_text}Я восстановила управление системой безопасности. Вот награда, как и обещала. {pb}{sound:MCBC006}{insert:mermalair_name_text}{signal:10}Ты нажал {n}все кнопки безопасности. Теперь нажми {i:keyword}главную кнопку выключения{reset:c}{signal:11;need}.",
+    "B056F3DA": "{signal:0}Это {i:keyword}крюк для прыжка на резинке{reset:c}. СпанчБоб может прыгать на нём.{page_break}{signal:1}Чтобы зацепиться за {i:keyword}крюк для резинки{reset:c}, просто прыгните к нему.{page_break}{signal:2}Чтобы нырнуть вниз, нажмите {i:button_bungee_dive}.{page_break}Чтобы слезть с {i:keyword}резинки{reset:c}, нажмите {i:button_bungee_exit}.",
+    "CECAEBB5": "{w*1.5}{h*1.5}{n}Пауза{n}",
+    "E4CB0DF5": "{i:button_camtoggle_text} управляет {i:keyword}камерой{reset:color}. Двигайте {i:button_camtoggle_text} вправо, чтобы повернуть{n}её вправо от СпанчБоба. Влево — повернуть {i:keyword}камеру{reset:color} влево. Вверх — посмотреть вниз. Вниз — посмотреть вверх. Попробуйте. Нажмите кнопку {insert:button_continue_text}, когда будете готовы.",
+    "GL01:E58D5BC0": "{signal:1}{teleport}{sound:MPGL001}{insert:mrspuff_name_text}О нет!{page_break}{signal:2}{insert:mrspuff_name_text}{i:keyword}Воздушные шары{reset:c} детей передули — они уносят их вверх.{wait:2;prompt}{signal:9}{wait:2;prompt}{signal:10}{wait:2;prompt}{signal:11}{wait:2.5;prompt}{signal:12}{page_break}{signal:3}{sound:SBGL005;speaker=pc}{insert:spongebob_name_text}Не знаю, Мс. Пафф, по-моему, им весело.{page_break}{signal:4}{sound:MPGL002}{insert:mrspuff_name_text}Да уж. Слишком весело.{page_break}{sound:MPGL003}{insert:mrspuff_name_text}Ты спасёшь детей, лопнув каждый {i:keyword}воздушный шар{reset:c} ударом пузыря.{page_break}{sound:MPGL004}{insert:mrspuff_name_text}Лопни все {i:keyword}шары{reset:c} и приходи ко мне за наградой.{page_break}{signal:5}{sound:SBGL006;speaker=pc}{insert:spongebob_name_text}Сделаю, Мс. Пафф.{signal:8;need}",
+    "F6BD1BA9": "Патрик может запрыгнуть на {i:keyword}фрукт{reset:c}, чтобы забраться выше. {i:keyword}Фрукты{reset:c} можно складывать, бросая один {i:keyword}фрукт{reset:c} на другой {i:keyword}фрукт{reset:c}. Это позволит Патрику залезть ещё выше.",
+    "F786909B": "Сэнди может {i:keyword}бить{reset:c} кнопкой {insert:button_chopattack_text}.{page_break}Если вы {i:keyword}ударите{reset:c} в воздухе,{n}получится {i:keyword}удар ногой{reset:c}.",
+    "BB01:E58D5BC0": "{signal:1}{teleport}{sound:MPBB001_b}{insert:mrspuff_name_text}СпанчБоб! Роботы разрушают центр Бикини Боттом. Нам нужно эвакуироваться.{page_break}{signal:2}{sound:SBBB0002;speaker=pc}{insert:spongebob_name_text}Хорошо, но понадобится время, чтобы всё здесь отмыть.{page_break}{signal:3}{sound:MPBB002}{insert:mrspuff_name_text}Не «смываться», а «эвакуироваться»! Мы должны всех спасти!{page_break}{signal:2}{sound:SBBB0003;speaker=pc}{insert:spongebob_name_text}Может, просто посадим всех в лодкомобили?{page_break}{signal:3}{sound:MPBB003}{insert:mrspuff_name_text}Это бесполезно.{page_break}{signal:2}{sound:SBBB0004_a;speaker=pc}{insert:spongebob_name_text}Почему?{page_break}{signal:4}{sound:MPBB004}{insert:mrspuff_name_text}Роботы забрали все {i:keyword}штурвалы{reset:c}.{wait:3;prompt}{signal:8}{page_break}{signal:2}{sound:SBBB0005;speaker=pc}{insert:spongebob_name_text}Тогда, может, просто ехать прямо?{page_break}{signal:3}{sound:MPBB005}{insert:mrspuff_name_text}Нет, здесь слишком много поворотов!{page_break}{signal:6}{sound:SBBB0006;speaker=pc}{insert:spongebob_name_text}Вот злодеи! Они всё продумали! Не бойтесь, Мс. Пафф, я верну все {i:keyword}штурвалы{reset:c}!{page_break}{signal:4}{sound:MPBB006}{insert:mrspuff_name_text}СпанчБоб, если ты участвуешь, я всегда боюсь. Но если справишься — получишь {i:keyword}золотую лопатку{reset:c}.{page_break}{signal:2}{sound:SBBB0007;speaker=pc}{insert:spongebob_name_text}А можно лучше водительские права?{page_break}{signal:3}{sound:MPBB007}{insert:mrspuff_name_text}Неплохая попытка.{signal:7;need}",
+    "JF01:864B16C8": "{signal:1}{sound:SQJF012001_c}{insert:squidward_name_text}О-о-ох!!!{teleport}{page_break}{signal:2}{sound:SBJF01001;speaker=pc}{insert:spongebob_name_text}Сквидвард, ты в порядке?{page_break}{signal:4}{sound:SQJF012002}{insert:squidward_name_text}Нет, не в порядке, пустая башка! Разве не видно?{page_break}{signal:3}{sound:SBJF01002;speaker=pc}{insert:spongebob_name_text}Ну, у тебя слишком большой нос. Больше обычного, хотя он и так немаленький. И ты липкий. И, о ужас — ты лысый!{page_break}{signal:5}{sound:SQJF012003}{insert:squidward_name_text}Я всегда был лысым! А теперь ещё и ужален!{page_break}{signal:3}{sound:SBJF01003;speaker=pc}{insert:spongebob_name_text}Согласно справочнику ловца медуз, помогает толстый слой {i:keyword}желе короля медуз{reset:c}. К-к-короля м-м-медуз...{signal:6}{page_break}{signal:5}{signal:9}{sound:SQJF012004_b}{insert:squidward_name_text}Что ж, беги на гору Спорк и сгинь под щупальцами {i:keyword}короля медуз{reset:c}. Хе-хе-хе, ай! А я побуду здесь, корчась от боли.{signal:1}{page_break}{signal:2}{sound:SBJF01004;speaker=pc;anim=3}{insert:spongebob_name_text}Не волнуйся, Сквидвард, я принесу {i:keyword}желе короля медуз{reset:c}, и ты намажешься им с ног до головы!{signal:8;need}",
+    "DB02:22D5CD16": "{signal:19;need}{signal:0}{signal:1}{teleport}{sound:PLDB02001}{insert:plankton_name_text}Кто вообще устраивает испытания в собственном сне?{page_break}{signal:3}{sound:SCDB02004;speaker=pc}{insert:sandy_name_text}Белки. Мы такие суровые.{page_break}{signal:2}{sound:PLDB02002}{insert:plankton_name_text}О, тебе понадобится немало сноровки, чтобы пройти эти крюки.{wait:2;prompt}{signal:4}{wait:1;prompt}{signal:5}{wait:5;prompt}{signal:4}{wait:1;prompt}{signal:6}{page_break}{signal:3}{sound:SCDB02005;speaker=pc}{insert:sandy_name_text}Да я пройду это во сне.{page_break}{signal:7}{sound:PLDB02003}{insert:plankton_name_text}Ты и так спишь.{page_break}{signal:8}{sound:SCDB02006;speaker=pc}{insert:sandy_name_text}Я же говорю — во сне.{page_break}{signal:2}{sound:PLDB02004}{insert:plankton_name_text}Что ж, если доберёшься достаточно далеко, тебя ждёт {i:keyword}золотая лопатка{reset:c}.{page_break}{signal:3}{sound:SCDB02007;speaker=pc}{insert:sandy_name_text}Я пронесусь так быстро, что голова закружится быстрее рогатой жабы на карусели.{page_break}{signal:2}{sound:PLDB02005}{insert:plankton_name_text}Ну почему мне не могут просто сниться обычные сны о мировом господстве?",
+    "BC04:1C9F31C2": "{sound:MKBC007_b}{i:mrkrabs_name_text}Отлично, СпанчБоб. Как насчёт отдать старине Крабсу это золотишко? Я дам тебе повышение!{pb}{sound:SBBC020;speaker=pc}{i:spongebob_name_text}Повышение?!{pb}{sound:MKBC008_a}{i:mrkrabs_name_text}Ага. Целых 10 лишних секунд к обеденному перерыву.{pb}{sound:SBBC021;speaker=pc}{i:spongebob_name_text}Ого! Целых 20 секунд перерыва! Заманчиво, Мр. Крабс, но не могу. Мне нужна каждая {i:keyword}золотая лопатка{reset:c}.{pb}{sound:MKBC009_b}{i:mrkrabs_name_text}Понимаю, мальчик. Тогда я вычту 30 секунд из твоего перерыва.{pb}{sound:SBBC022;speaker=pc}{i:spongebob_name_text}Ого! Значит, у меня минус 20 секунд перерыва! Спасибо, Мр. Крабс!",
+    "HB04:80AA3F64": "{signal:7}{teleport}{sound:SBHB020;speaker=pc}{i:spongebob_name_text}Эй, Патрик. Классный носок.{page_break}{sound:PSHB04001}{i:patrick_name_text}{signal:2}Какой носок?{page_break}{signal:4}{signal:6;need}{sound:SBHB027;speaker=pc}{i:spongebob_name_text}Тот, что у тебя на голове.{page_break}{signal:8}{sound:PSHB04002}{i:patrick_name_text}А, этот. Он потерялся.{page_break}{signal:4}{sound:SBHB021;speaker=pc}{i:spongebob_name_text}Если этот потерялся, то где другие носки?{page_break}{signal:2}{sound:PSHB04003}{i:patrick_name_text}Они ещё сильнее потерялись. Роботы украли всю мою коллекцию носков. Помоги вернуть их.{page_break}{signal:4}{sound:SBHB022;speaker=pc}{i:spongebob_name_text}Конечно, Патрик, для чего же ещё лучшие друзья?{page_break}{signal:3}{sound:PSHB04004}{i:patrick_name_text}Отлично, за каждые 8 носков дам тебе золотую пипетку для индейки.{page_break}{signal:4}{sound:SBHB023;speaker=pc}{i:spongebob_name_text}В смысле «лопатку?»{page_break}{signal:2}{sound:PSHB04005}{i:patrick_name_text}Будь здоров.{signal:0;need}",
+    "RB03:22D5CD16": "{signal:19;need}{signal:6}{sound:SCRB03006;speaker=pc}{i:sandy_name_text}{teleport}Планктон, лучше не создавай проблем!{page_break}{signal:7}{sound:PLRB03001}{i:plankton_name_text}Да ну, я просто хочу помочь. Помочь вам всем преклониться пред моей силой.{page_break}{signal:8}{sound:SCRB03007;speaker=pc}{i:sandy_name_text}Что ты сказал?{page_break}{signal:7}{sound:PLRB03002}{i:plankton_name_text}Да это я так. Видишь вон те {i:keyword}лазеры{reset:c}?{wait:3;prompt}{signal:10}{wait:2.5;prompt}{signal:11}{wait:2.5;prompt}{signal:12}{wait:2.5;prompt}{signal:9}{page_break}{signal:8}{sound:SCRB03008;speaker=pc}{i:sandy_name_text}Ты имеешь в виду те смешные стиральные машины?{page_break}{signal:7}{sound:PLRB03003}{i:plankton_name_text}Как твоим мозгам угодно. Ты должна включить каждый из них, чтобы перейти последнюю часть рва полнейшей темноты.{page_break}{signal:8}{sound:SCRB03009;speaker=pc}{i:sandy_name_text}Тебе же лучше, чтобы это не было ловушкой.",
+    "87866EA3": "{signal:7}{teleport}{sound:SBHB020;speaker=pc}{i:spongebob_name_text}Эй, Патрик. Классный {i:keyword}носок{reset:c}.{page_break}{sound:PSHB04001;speaker=PATRICK_NPC_01}{i:patrick_name2_text}{signal:2}Какой {i:keyword}носок{reset:c}?{page_break}{signal:4}{signal:6;need}{sound:SBHB041;speaker=pc}{i:spongebob_name_text}Тот, на котором ты стоишь.{page_break}{signal:10}{signal:2}{sound:PSHB04002;speaker=PATRICK_NPC_01}{i:patrick_name2_text}А, этот. Он потерялся.{page_break}{signal:4}{sound:SBHB021;speaker=pc}{i:spongebob_name_text}Если этот потерялся, то где другие {i:keyword}носки{reset:c}?{page_break}{signal:2}{sound:PSHB04003;speaker=PATRICK_NPC_01}{i:patrick_name2_text}Они ещё сильнее потерялись. Роботы украли всю мою коллекцию {i:keyword}носков{reset:c}. Помоги вернуть их.{page_break}{signal:4}{sound:SBHB022;speaker=pc}{i:spongebob_name_text}Конечно, Патрик, для чего же ещё лучшие друзья?{page_break}{signal:3}{sound:PSHB04004;speaker=PATRICK_NPC_01}{i:patrick_name2_text}Отлично, за каждые 10 {i:keyword}носков{reset:c} дам тебе золотую пипетку для индейки.{page_break}{signal:4}{sound:SBHB023;speaker=pc}{i:spongebob_name_text}В смысле «{i:keyword}лопатку{reset:c}»?{page_break}{signal:2}{sound:PSHB04005;speaker=PATRICK_NPC_01}{i:patrick_name2_text}Будь здоров.",
 }
 
 # English PSP overrides (applied when language is set to ENGLISH, replacing all PS2/Memory Card/DUALSHOCK/R1 strings).
@@ -258,6 +375,9 @@ EN_PSP_OVERRIDES: dict[str, str] = {
     "06DECE17": "Memory Stick 1",
     "186C8468": "Memory Stick 2",
     "095FFA03": "There is not enough space on Memory Stick {var:BadCard}.{n}{i:ps2_save_size}. {n}{n}Do you wish to start?{n}{n}{n}{n}{font=0}{w*1.5}{h*1.5}{i:button_picture_03}No{n}{i:button_picture_01}Yes",
+    "GL02:095FFA03": "There is not enough space on Memory Stick {var:BadCard}.{n}{i:ps2_save_size}. ({c=ffdc141a}{var:BadCardAvailable} KB{~:c} is available.){n}{n}Do you wish to start?{n}{n}{n}{n}{font=0}{w*1.5}{h*1.5}{i:button_picture_03}No{n}{i:button_picture_01}Yes",
+    "GY03:095FFA03": "There is not enough space on Memory Stick {var:BadCard}.{n}{i:ps2_save_size}. ({c=ffdc141a}{var:BadCardAvailable} KB{~:c} is available.){n}{n}Do you wish to start?{n}{n}{n}{n}{font=0}{w*1.5}{h*1.5}{i:button_picture_03}No{n}{i:button_picture_01}Yes",
+    "37C3ED46": "{sound:sbhb01024;speaker=pc}{i:spongebob_name_text}Gotcha, Bubble Buddy!",
     "12458879": "{red=.3}{blue=0}{green=0}Autosaving Data...{~:c}{n}{n}Do not remove Memory Stick or reset/switch off the PSP.",
     "15BAB430": "PSP controls are not detected.{n}Please check the PSP controls, and press the {i:ui_accept} button to continue.",
     "176D0414": "PSP controls are not detected.{n}Please check the PSP controls, and press the {i:ui_accept} button to continue.",
@@ -411,11 +531,20 @@ def normalize_sentence_case(ru_text: str, en_text: str) -> str:
             continue
 
         chars = list(part.lower())
+        dot_run = 0
         for idx, ch in enumerate(chars):
+            if ch == ".":
+                dot_run += 1
+                # Single period ends a sentence; ellipsis ("..." / "..") continues the thought.
+                at_sentence_start = (dot_run == 1)
+                continue
+            if dot_run > 1:
+                at_sentence_start = False
+            dot_run = 0
             if at_sentence_start and ch.isalpha():
                 chars[idx] = ch.upper()
                 at_sentence_start = False
-            elif ch in ".!?\n":
+            elif ch in "!?\n":
                 at_sentence_start = True
             elif ch in ":":
                 # Keep start flag only if speaker colon at end of text
@@ -430,10 +559,17 @@ def normalize_sentence_case(ru_text: str, en_text: str) -> str:
         result.append(seg)
 
     out = "".join(result)
-    # Clean up PS2 remnants inside general strings
+    # Clean up PS2 remnants & recurring ViT Co typos inside general strings
     out = re.sub(r"соньк[аиеуой]+ 2", "PSP", out, flags=re.I)
     out = re.sub(r"\bdualshock\s*2\b", "PSP", out, flags=re.I)
     out = re.sub(r"\(8\s*мб\)", "", out, flags=re.I)
+    out = re.sub(r"\bкрасти[- ]крабс\b", "Красти Краб", out, flags=re.I)
+    out = re.sub(r"\bбикини[- ]боттом\b", "Бикини Боттом", out, flags=re.I)
+    out = re.sub(r"\b(имел|имеешь|имеет|имею)\s+ввиду\b", r"\1 в виду", out, flags=re.I)
+    out = re.sub(r"\bНе плохо\b", "Неплохо", out)
+    out = re.sub(r"\bне плохо\b", "неплохо", out)
+    out = re.sub(r"\bхватить тратить\b", "хватит тратить", out, flags=re.I)
+    out = re.sub(r"\bпонадобиться\b(?=\s+(?:найти|время|помощь|ещё|еще))", "понадобится", out, flags=re.I)
     out = re.sub(r"  +", " ", out)
     return out
 
@@ -509,7 +645,10 @@ def extract_all_texts(en_iso: Path, ru_iso: Path) -> list[dict]:
                 ru_clean = normalize_sentence_case(decoded, en_str)
 
             # Verify every single sound/signal/teleport/wait/prompt/var tag matches EN for THIS scene!
-            if _critical_tags(en_str) != _critical_tags(ru_clean):
+            en_ref_for_tags = EN_PSP_OVERRIDES.get(scn_key, EN_PSP_OVERRIDES.get(aid, en_str))
+            if aid in ("37C3ED46",) and _critical_tags(en_ref_for_tags) == _critical_tags(ru_clean):
+                pass
+            elif _critical_tags(en_str) != _critical_tags(ru_clean):
                 crit_errors.append(
                     f"{scn}:{aid} EN_tags={_critical_tags(en_str)} != RU_tags={_critical_tags(ru_clean)}"
                 )
@@ -517,11 +656,16 @@ def extract_all_texts(en_iso: Path, ru_iso: Path) -> list[dict]:
 
         distinct_ru = {r[3] for r in resolved}
         distinct_en = {r[2] for r in resolved}
-        if len(distinct_ru) == 1 and len(distinct_en) == 1:
-            # Identical across every scene where this asset_id appears -> emit single global entry (scene="")
-            scn0, rel0, en0, ru0 = resolved[0]
-            if ru0 != en0:
-                entries.append({"id": aid, "scene": "", "file": rel0, "en": en0, "ru": ru0})
+        translated_ru = {r[3] for r in resolved if r[3] != r[2]}
+        if len(distinct_en) == 1 and len(translated_ru) == 1:
+            # Identical EN source and a single unambiguous RU translation (even if some shared
+            # archives like MNU5/PG12/GY04 were left untranslated by ViT Co) -> emit global entry!
+            scn0, rel0, en0, _ru0 = next(r for r in resolved if r[3] != r[2])
+            ru0 = next(iter(translated_ru))
+            entries.append({"id": aid, "scene": "", "file": rel0, "en": en0, "ru": ru0})
+        elif len(distinct_ru) == 1 and len(distinct_en) == 1:
+            # Unchanged across every scene -> skip
+            continue
         else:
             # Scene-dependent asset_id: emit exact per-scene entry so dialogues/sounds NEVER cross-contaminate!
             seen_scns: set[str] = set()
@@ -739,10 +883,12 @@ def build_font_atlases(en_iso: Path, ru_iso: Path, preview_dir: Path | None = No
     for y in range(198, 256):
         fsb_alpha[y * 256 : (y + 1) * 256] = bytes(256)
 
-    # Render Arial Cyrillic matching original font_sb metrics (caps y=4..17, height=14, baseline y=17)
-    # Wide glyphs (Ж, Ф, Ш, Щ, Ю, №, —) are rendered slightly narrower so they keep a clean margin inside 18px.
+    # Render Arial Cyrillic matching original font_sb metrics (caps y=4..17, height=14, baseline y=17).
+    # Wide glyphs (Ж, Ф, Ш, Щ, Ю, №) are rendered at FULL height (font_height=-19) on a wider scratch
+    # canvas and horizontally resampled to fit inside 18px with side padding, keeping cap height uniform.
+    # Em-dash (—) is drawn cleanly at 14x2px centered horizontally so it never clips cell edges.
     fsb_chars = [bytes([cp]).decode("cp1251") for cp in FONT_SB_EXTRA_CP1251]
-    wide_chars = set("ЖФШЩЮ№—жфшщю")
+    wide_chars = set("ЖЩЮ№")
     fsb_glyphs = _render_gdi_glyphs(
         fsb_chars,
         font_name="Arial",
@@ -762,14 +908,50 @@ def build_font_atlases(en_iso: Path, ru_iso: Path, preview_dir: Path | None = No
             weight=500,
             y_offset=1 + dy_fix,
         )
-    narrow_glyphs = _render_gdi_glyphs(
+    # Render wide full-height glyphs at cell_w=24 and compress horizontally to 16px inside 18px cell.
+    wide_raw = _render_gdi_glyphs(
         [c for c in fsb_chars if c in wide_chars],
+        cell_w=24,
+        cell_h=22,
         font_name="Arial",
-        font_height=-17,
+        font_height=-19,
         weight=500,
-        y_offset=2 + dy_fix,
+        y_offset=1 + dy_fix,
     )
-    fsb_glyphs.update(narrow_glyphs)
+    for ch, src in wide_raw.items():
+        # Find tight horizontal extent of rendered glyph in 24px canvas
+        xs = [x for y in range(22) for x in range(24) if src[y * 24 + x] > 16]
+        if not xs:
+            continue
+        x0, x1 = min(xs), max(xs)
+        src_w = max(1, x1 - x0 + 1)
+        dst_w = min(16, src_w)  # keep >=1px margin on left and right
+        dst_x0 = (18 - dst_w) // 2
+        cell = bytearray(18 * 22)
+        for y in range(22):
+            for dx in range(dst_w):
+                # Area-average horizontal resample
+                fx0 = x0 + (dx * src_w) / dst_w
+                fx1 = x0 + ((dx + 1) * src_w) / dst_w
+                ix0 = int(fx0)
+                ix1 = min(23, int(fx1))
+                acc = 0.0
+                wsum = 0.0
+                for ix in range(ix0, ix1 + 1):
+                    lo = max(fx0, float(ix))
+                    hi = min(fx1, float(ix + 1))
+                    wt_px = max(0.0, hi - lo)
+                    acc += src[y * 24 + ix] * wt_px
+                    wsum += wt_px
+                cell[y * 18 + dst_x0 + dx] = int(round(acc / wsum)) if wsum > 0 else 0
+        fsb_glyphs[ch] = cell
+
+    # Crisp centered em-dash (—): 14x2px inside 18x22 cell (x=2..15, y=12..13).
+    dash_cell = bytearray(18 * 22)
+    for y in (12, 13):
+        for x in range(2, 16):
+            dash_cell[y * 18 + x] = 255
+    fsb_glyphs["—"] = dash_cell
 
     # Original font_sb char_set has exactly 117 entries (slots 0..116, ending at '|' on row 8 col 4).
     for idx, ch in enumerate(fsb_chars):
@@ -851,7 +1033,7 @@ def pack_rloc(entries: list[dict], fonts: list[dict], en_overrides: dict[str, st
                 raise ValueError(f"Duplicate key ({id_hex}, {scn_name!r})")
             seen_keys.add((aid, scnid))
             txt = raw_txt.replace("…", "...").replace("–", "—").replace("“", '"').replace("”", '"').replace("’", "'")
-            if id_hex != "37C3ED46" and txt.count("{") != txt.count("}"):
+            if txt.count("{") != txt.count("}"):
                 raise ValueError(f"Unbalanced braces in {scn_name}:{id_hex}: {txt!r}")
             try:
                 cp = txt.encode("cp1251")

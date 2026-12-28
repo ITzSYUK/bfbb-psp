@@ -396,6 +396,275 @@ def normalize_source_text(rel_posix: str, txt: str) -> str:
             "        if (starting)\r\n        {\r\n            if (this->npc == NULL) this->npc = npc;\r\n            npc->SpeakBegin();\r\n        }",
             1,
         )
+        if "psp_talkbox_refresh_loc" not in txt:
+            txt = txt.replace("\r\n", "\n")
+            txt = txt.replace(
+                '#include "zBase.h"\n',
+                '#include "zBase.h"\n#include "zScene.h"\n#include <stdint.h>\n'
+                'static U32 s_psp_pending_talk_id = 0;\n'
+                'static U32 s_psp_active_talk_ids[16];\n'
+                'static U32 s_psp_active_talk_id_count = 0;\n'
+                'extern "C" void psp_talkbox_note_pending_text_id(uint32_t id) { s_psp_pending_talk_id = id; }\n',
+                1,
+            )
+            txt = txt.replace(
+                "    set_text((const char*)(ta + 1));\n}",
+                "    s_psp_pending_talk_id = id;\n    set_text((const char*)(ta + 1));\n}",
+                1,
+            )
+            txt = txt.replace(
+                "    if (s)\n    {\n        d.set_text(s);\n    }\n    else\n    {\n        d.clear_text();\n    }\n\n    d.refresh();\n\n    if (shared.active != this)",
+                "    const U32 psp_tid = s_psp_pending_talk_id;\n"
+                "    s_psp_pending_talk_id = 0;\n"
+                "    if (s)\n    {\n        d.set_text(s);\n    }\n    else\n    {\n        d.clear_text();\n    }\n\n    d.refresh();\n\n    if (shared.active != this)",
+                1,
+            )
+            txt = txt.replace(
+                "    if (shared.active != this)\n    {\n        return;\n    }\n\n    if (shared.state)",
+                "    if (shared.active != this)\n    {\n        return;\n    }\n\n"
+                "    if (s && psp_tid != 0)\n    {\n"
+                "        s_psp_active_talk_ids[0] = psp_tid;\n"
+                "        s_psp_active_talk_id_count = 1u;\n"
+                "    }\n    else\n    {\n        s_psp_active_talk_id_count = 0u;\n"
+                "    }\n\n"
+                "    if (shared.state)",
+                1,
+            )
+            txt = txt.replace(
+                "    add_text((const char*)(a + 1));\n}",
+                "    if (shared.active == this && s_psp_active_talk_id_count < 16u)\n"
+                "    {\n        s_psp_active_talk_ids[s_psp_active_talk_id_count++] = textID;\n    }\n"
+                "    add_text((const char*)(a + 1));\n}",
+                1,
+            )
+            txt = txt.replace(
+                "void ztalkbox::start_talk(const char* s, callback* cb, zNPCCommon* npc)\n{\n    this->npc = npc;\n\n    if (shared.active)\n    {\n        shared.active->stop_talk();\n    }",
+                "void ztalkbox::start_talk(const char* s, callback* cb, zNPCCommon* npc)\n{\n"
+                "    const U32 psp_tid = s_psp_pending_talk_id;\n"
+                "    s_psp_pending_talk_id = 0;\n"
+                "    this->npc = npc;\n\n    if (shared.active)\n    {\n        shared.active->stop_talk();\n    }\n"
+                "    if (s && psp_tid != 0)\n    {\n"
+                "        s_psp_active_talk_ids[0] = psp_tid;\n"
+                "        s_psp_active_talk_id_count = 1u;\n"
+                "    }\n    else\n    {\n        s_psp_active_talk_id_count = 0u;\n"
+                "    }",
+                1,
+            )
+            txt = txt.replace(
+                "    xTextAsset* ta = (xTextAsset*)xSTFindAsset(text_id, NULL);\n    if (ta)\n    {\n        start_talk((const char*)(ta + 1), cb, npc);\n    }",
+                "    xTextAsset* ta = (xTextAsset*)xSTFindAsset(text_id, NULL);\n    if (ta)\n    {\n        s_psp_pending_talk_id = text_id;\n        start_talk((const char*)(ta + 1), cb, npc);\n    }",
+                1,
+            )
+            txt = txt.replace(
+                "        shared.state = NULL;\n        deactivate();\n        shared.sounds.clear();",
+                "        shared.state = NULL;\n        s_psp_active_talk_id_count = 0u;\n        deactivate();\n        shared.sounds.clear();",
+                1,
+            )
+            txt = txt.replace(
+                "    shared.stream_locked[0] = 0;\n    shared.lt.clear();\n}",
+                "    shared.stream_locked[0] = 0;\n    s_psp_active_talk_id_count = 0u;\n    s_psp_pending_talk_id = 0;\n    shared.lt.clear();\n}",
+                1,
+            )
+            txt += (
+                '\nextern "C" void psp_talkbox_refresh_loc(void)\n{\n'
+                "    zScene* scn = globals.sceneCur;\n"
+                "    if (scn && scn->baseCount[eBaseTypeTalkBox] > 0u)\n"
+                "    {\n"
+                "        for (U32 i = 0; i < scn->num_base; ++i)\n"
+                "        {\n"
+                "            if (scn->base[i] && scn->base[i]->baseType == eBaseTypeTalkBox)\n"
+                "            {\n"
+                "                ztalkbox* tb = (ztalkbox*)scn->base[i];\n"
+                "                if (tb->asset)\n"
+                "                {\n"
+                "                    tb->prompt.skip = load_text(tb->asset->prompt.skip);\n"
+                "                    tb->prompt.noskip = load_text(tb->asset->prompt.noskip);\n"
+                "                    tb->prompt.quit = load_text(tb->asset->prompt.quit);\n"
+                "                    tb->prompt.noquit = load_text(tb->asset->prompt.noquit);\n"
+                "                    tb->prompt.yesno = load_text(tb->asset->prompt.yesno);\n"
+                "                }\n"
+                "            }\n"
+                "        }\n"
+                "    }\n"
+                "    if (!shared.active) return;\n"
+                "    if (s_psp_active_talk_id_count > 0u && shared.active->dialog_box != NULL)\n"
+                "    {\n"
+                "        ztextbox& d = *shared.active->dialog_box;\n"
+                "        S32 target_page = 0;\n"
+                "        S32 bj = 0;\n"
+                "        S32 old_js = shared.lt.jots_size();\n"
+                "        while (bj < shared.begin_jot && bj < old_js)\n"
+                "        {\n"
+                "            S32 sz = 0;\n"
+                "            d.tb.yextent(d.tb.bounds.h, sz, shared.lt, bj, -1);\n"
+                "            if (sz <= 0) break;\n"
+                "            bj += sz;\n"
+                "            ++target_page;\n"
+                "        }\n"
+                "        d.clear_text();\n"
+                "        for (U32 k = 0; k < s_psp_active_talk_id_count; ++k)\n"
+                "        {\n"
+                "            d.add_text(s_psp_active_talk_ids[k]);\n"
+                "        }\n"
+                "        d.refresh();\n"
+                "        shared.lt.refresh(d.tb, true);\n"
+                "        S32 new_js = shared.lt.jots_size();\n"
+                "        S32 nbj = 0;\n"
+                "        S32 page_sz = 0;\n"
+                "        for (S32 p = 0; p <= target_page; ++p)\n"
+                "        {\n"
+                "            page_sz = 0;\n"
+                "            if (nbj >= new_js) break;\n"
+                "            d.tb.yextent(d.tb.bounds.h, page_sz, shared.lt, nbj, -1);\n"
+                "            if (page_sz == 0) page_sz = 1;\n"
+                "            if (p < target_page && nbj + page_sz < new_js)\n"
+                "                nbj += page_sz;\n"
+                "            else\n"
+                "                break;\n"
+                "        }\n"
+                "        shared.begin_jot = nbj;\n"
+                "        shared.page_end_jot = (nbj + page_sz <= new_js) ? (nbj + page_sz) : new_js;\n"
+                "        shared.end_jot = shared.page_end_jot;\n"
+                "    }\n"
+                "    refresh_prompts();\n"
+                "    if (shared.active->prompt_box) shared.active->prompt_box->flag.dirty = true;\n"
+                "    if (shared.active->quit_box) shared.active->quit_box->flag.dirty = true;\n"
+                "}\n"
+            )
+    elif rel_posix == "src/SB/Game/zTextBox.cpp":
+        if "psp_textbox_refresh_loc" not in txt:
+            txt = txt.replace("\r\n", "\n")
+            txt = txt.replace(
+                '#include "xTextAsset.h"\n',
+                '#include "xTextAsset.h"\n'
+                "namespace {\n"
+                "    struct PspTbSegTrack { ztextbox* tb; U32 ids[16]; U32 count; };\n"
+                "    static PspTbSegTrack s_psp_tb_tracks[64];\n"
+                "    static U32 s_psp_tb_pending_id = 0;\n"
+                "    static PspTbSegTrack* psp_tb_find(ztextbox* tb, bool create) {\n"
+                "        PspTbSegTrack* free_slot = NULL;\n"
+                "        for (U32 i = 0; i < 64u; ++i) {\n"
+                "            if (s_psp_tb_tracks[i].tb == tb) return &s_psp_tb_tracks[i];\n"
+                "            if (!free_slot && s_psp_tb_tracks[i].tb == NULL) free_slot = &s_psp_tb_tracks[i];\n"
+                "        }\n"
+                "        if (create && free_slot) {\n"
+                "            memset(free_slot, 0, sizeof(*free_slot));\n"
+                "            free_slot->tb = tb;\n"
+                "            return free_slot;\n"
+                "        }\n"
+                "        return NULL;\n"
+                "    }\n"
+                "    static void psp_tb_clear(ztextbox* tb) {\n"
+                "        PspTbSegTrack* tr = psp_tb_find(tb, false);\n"
+                "        if (tr) { memset(tr->ids, 0, sizeof(tr->ids)); tr->count = 0u; }\n"
+                "    }\n"
+                "    static void psp_tb_record(ztextbox* tb, U32 idx, U32 id) {\n"
+                "        if (idx >= 16u) return;\n"
+                "        PspTbSegTrack* tr = psp_tb_find(tb, id != 0u);\n"
+                "        if (!tr) return;\n"
+                "        tr->ids[idx] = id;\n"
+                "        if (idx + 1u > tr->count) tr->count = idx + 1u;\n"
+                "    }\n"
+                "}\n",
+                1,
+            )
+            txt = txt.replace(
+                "    reset();\n}",
+                "    psp_tb_clear(this);\n    reset();\n}",
+                1,
+            )
+            txt = txt.replace(
+                "        ta++;\n        set_text((char*)ta);",
+                "        ta++;\n        clear_text();\n        s_psp_tb_pending_id = id;\n        add_text((char*)ta);\n        s_psp_tb_pending_id = 0;",
+                1,
+            )
+            txt = txt.replace(
+                "    segments[segments_size] = s;\n    segments_size++;\n\n    flag.dirty = true;",
+                "    if (segments_size >= 16u) { return; }\n"
+                "    segments[segments_size] = s;\n"
+                "    psp_tb_record(this, segments_size, s_psp_tb_pending_id);\n"
+                "    segments_size++;\n\n    flag.dirty = true;",
+                1,
+            )
+            txt = txt.replace(
+                "    if (ta)\n    {\n        add_text(xTextAssetGetText(ta));\n    }",
+                "    if (ta)\n    {\n        s_psp_tb_pending_id = id;\n        add_text(xTextAssetGetText(ta));\n        s_psp_tb_pending_id = 0;\n    }",
+                1,
+            )
+            txt = txt.replace(
+                "void ztextbox::clear_text()\n{\n    segments_size = 0;\n    flag.dirty = true;\n}",
+                "void ztextbox::clear_text()\n{\n    segments_size = 0;\n    psp_tb_clear(this);\n    flag.dirty = true;\n}",
+                1,
+            )
+            txt += (
+                '\nextern "C" void psp_textbox_refresh_loc(void* tb_ptr)\n{\n'
+                "    if (!tb_ptr) return;\n"
+                "    ztextbox& e = *(ztextbox*)tb_ptr;\n"
+                "    PspTbSegTrack* tr = psp_tb_find(&e, false);\n"
+                "    if (tr && tr->count > 0u && tr->count == e.segments_size)\n"
+                "    {\n"
+                "        for (U32 k = 0; k < tr->count; ++k)\n"
+                "        {\n"
+                "            if (tr->ids[k] != 0u)\n"
+                "            {\n"
+                "                xTextAsset* ta = (xTextAsset*)xSTFindAsset(tr->ids[k], NULL);\n"
+                "                if (ta) e.segments[k] = xTextAssetGetText(ta);\n"
+                "            }\n"
+                "        }\n"
+                "    }\n"
+                "    e.flag.dirty = true;\n"
+                "}\n"
+            )
+    elif rel_posix == "src/SB/Game/zTaskBox.cpp":
+        if "psp_talkbox_note_pending_text_id" not in txt:
+            txt = txt.replace("\r\n", "\n")
+            txt = txt.replace(
+                '#include "zTaskBox.h"\n',
+                '#include "zTaskBox.h"\n#include <stdint.h>\nextern "C" void psp_talkbox_note_pending_text_id(uint32_t id);\n',
+                1,
+            )
+            txt = txt.replace(
+                "    return (const char*)((xTextAsset*)asset + 1);",
+                "    psp_talkbox_note_pending_text_id(id);\n    return (const char*)((xTextAsset*)asset + 1);",
+                1,
+            )
+    elif rel_posix == "src/SB/Game/zCombo.cpp":
+        if "psp_combo_refresh_loc" not in txt:
+            txt = txt.replace("\r\n", "\n")
+            txt = txt.replace(
+                '#include "xTextAsset.h"\n',
+                '#include "xTextAsset.h"\n#include <string.h>\n',
+                1,
+            )
+            txt = txt.replace(
+                "            strcpy(comboHUD->w.text, xTextAssetGetText(comboReward[toShow].textAsset));",
+                "            if (comboReward[toShow].textAsset != NULL)\n"
+                "            {\n"
+                "                const char* psp_ct = xTextAssetGetText(comboReward[toShow].textAsset);\n"
+                "                strncpy(comboHUD->w.text, psp_ct, sizeof(comboHUD->w.text) - 1);\n"
+                "                comboHUD->w.text[sizeof(comboHUD->w.text) - 1] = '\\0';\n"
+                "            }",
+                1,
+            )
+            txt += (
+                '\nextern "C" void psp_combo_refresh_loc(void)\n{\n'
+                "    for (S32 i = 0; i < 16; ++i)\n"
+                "    {\n"
+                "        U32 id = xStrHash(comboReward[i].textName);\n"
+                "        comboReward[i].textAsset = (xTextAsset*)xSTFindAsset(id, 0);\n"
+                "    }\n"
+                "    if (comboHUD != NULL && comboHUD->w.text[0] != '\\0')\n"
+                "    {\n"
+                "        S32 toShow = (comboCounter >= 16) ? 15 : comboCounter;\n"
+                "        if (toShow >= 0 && comboReward[toShow].textAsset != NULL)\n"
+                "        {\n"
+                "            const char* psp_ct = xTextAssetGetText(comboReward[toShow].textAsset);\n"
+                "            strncpy(comboHUD->w.text, psp_ct, sizeof(comboHUD->w.text) - 1);\n"
+                "            comboHUD->w.text[sizeof(comboHUD->w.text) - 1] = '\\0';\n"
+                "        }\n"
+                "    }\n"
+                "}\n"
+            )
     elif rel_posix == "src/SB/Game/zEntPlayerBungeeState.cpp":
         # Gameplay Square/Triangle are swapped at iPad; retain physical Triangle
         # for detach, matching the in-game bungee prompt (GC B in the original).
@@ -959,6 +1228,24 @@ def normalize_source_text(rel_posix: str, txt: str) -> str:
                 "void xhud::text_widget::render()\n{\n    if (this->rc.a <= (0.5f / 255.0f))\n    {\n        return;\n    }\n    F32 boundX = tb.bounds.x;",
                 1,
             )
+        if "psp_hud_text_refresh_loc" not in txt:
+            txt = txt.replace("\r\n", "\n")
+            txt += (
+                '\nextern "C" void psp_hud_text_refresh_loc(void* widget_ptr)\n{\n'
+                "    if (!widget_ptr) return;\n"
+                "    xhud::text_widget* w = (xhud::text_widget*)widget_ptr;\n"
+                "    xhud::text_asset* asset = (xhud::text_asset*)w->a;\n"
+                "    if (!asset || asset->text == 0) return;\n"
+                "    xTextAsset* tasset = (xTextAsset*)xSTFindAsset(asset->text, NULL);\n"
+                "    if (!tasset) return;\n"
+                "    char* t = xTextAssetGetText(tasset);\n"
+                "    U32 len = strlen(t);\n"
+                "    if (len >= sizeof(w->text)) len = sizeof(w->text) - 1;\n"
+                "    memcpy(w->text, t, len);\n"
+                "    w->text[len] = '\\0';\n"
+                "    w->tb.set_text(w->text);\n"
+                "}\n"
+            )
     elif rel_posix == "src/SB/Core/x/xHudModel.cpp":
         if "void model_widget::render()\n    {\n        if (!visible() || rc.a <= (0.5f / 255.0f))" not in txt:
             old_hm = "    void model_widget::render()\n    {\n        if (rc.a <= 0.0f)"
@@ -1233,6 +1520,11 @@ def normalize_source_text(rel_posix: str, txt: str) -> str:
         )
     elif rel_posix == "src/SB/Game/zUIFont.cpp":
         txt = txt.replace('#include "zUIFont.h"', '#include "zUIFont.h"\n#include "psp_ui_layout.h"', 1)
+        txt = txt.replace(
+            "    uif.text = NULL;",
+            "    uif.text = NULL;\n    uif.text_id = id;",
+            1,
+        )
         txt = txt.replace("tb.font.width = NSCREENX(a.cdim[0]);",
                           "tb.font.width = NSCREENX(a.cdim[0]) * psp_ui::uniform_scale_x;", 1)
         txt = txt.replace("tb.font.space = NSCREENX(a.space[0]) - tb.font.width;",
@@ -2386,11 +2678,22 @@ def normalize_source_text(rel_posix: str, txt: str) -> str:
             1,
         )
     elif rel_posix == "src/SB/Game/zSaveLoad.cpp":
+        txt = txt.replace("\r\n", "\n")
         if '#include "psp_localization.h"' not in txt:
             txt = txt.replace('#include "zSaveLoad.h"', '#include "zSaveLoad.h"\n#include "psp_localization.h"', 1)
         txt = txt.replace(
             "        strcpy(build_txt, SAVE_LOAD_CORRUPT_LABEL);",
             "        strcpy(build_txt, psp_loc_sys_corrupt_save());",
+            1,
+        )
+        txt = txt.replace(
+            "strcmp(current_name, SAVE_LOAD_CORRUPT_LABEL) != 0",
+            "strcmp(current_name, psp_loc_sys_corrupt_save()) != 0",
+            1,
+        )
+        txt = txt.replace(
+            '        if (zSaveLoadGameTable[i].size == 1)\n        {\n            strcpy(displaySizeUnit, "block");\n        }\n        else\n        {\n            strcpy(displaySizeUnit, "blocks");\n        }',
+            '        strcpy(displaySizeUnit, psp_loc_sys_block_word(zSaveLoadGameTable[i].size));',
             1,
         )
         # Allow HOME exit while inside Save/Load prompts or loops so PSP never hangs on "Please wait...".
@@ -2403,9 +2706,26 @@ def normalize_source_text(rel_posix: str, txt: str) -> str:
             txt = txt.replace("while (state != 6)", "while (state != 6 && !psp_port_should_exit())")
             txt = txt.replace("while (zSaveLoad_CardCount() == 0)", "while (zSaveLoad_CardCount() == 0 && !psp_port_should_exit())")
     elif rel_posix == "src/SB/Game/zVar.cpp":
+        txt = txt.replace("\r\n", "\n")
         if '#include "psp_localization.h"' not in txt:
             txt = txt.replace('#include "zVar.h"', '#include "zVar.h"\n#include "psp_localization.h"', 1)
         txt = txt.replace('strcpy(buffer, "A or B");', 'strcpy(buffer, psp_loc_sys_a_or_b());', 1)
+        txt = txt.replace("sprintf(buffer, \"%c\", 'A' + (badCardCount - 1));",
+                          "sprintf(buffer, \"%d\", badCardCount);", 1)
+        txt = txt.replace("sprintf(buffer, \"%c\", 'A' + zSaveLoadGetAutoSaveCard());",
+                          "sprintf(buffer, \"%d\", zSaveLoadGetAutoSaveCard() + 1);", 1)
+        txt = txt.replace("sprintf(buffer, \"%c\", 'A' + zSaveLoad_getcard());",
+                          "sprintf(buffer, \"%d\", zSaveLoad_getcard() + 1);", 1)
+        txt = txt.replace(
+            "    char* var_text_MCPS2MaxSpace()\n    {\n        // Yes... this matches. Probably just stripped out during porting since it\n        // was a PS2 thing.\n        static char buffer[0x0C];\n        sprintf(buffer, \"%d\", 0);\n        return buffer;\n    }",
+            "    char* var_text_MCPS2MaxSpace()\n    {\n        static char buffer[0x0C];\n        S32 need = zSaveLoad_getMCneeded();\n        sprintf(buffer, \"%d\", (need > 0) ? (need * 3) : 192);\n        return buffer;\n    }",
+            1,
+        )
+        txt = txt.replace(
+            "    char* var_text_MCPS2MinSpace()\n    {\n        static char buffer[0x0C];\n        sprintf(buffer, \"%d\", 0);\n        return buffer;\n    }",
+            "    char* var_text_MCPS2MinSpace()\n    {\n        static char buffer[0x0C];\n        S32 need = zSaveLoad_getMCneeded();\n        sprintf(buffer, \"%d\", (need > 0) ? need : 64);\n        return buffer;\n    }",
+            1,
+        )
         txt = txt.replace('sprintf(buffer, "Empty");', 'sprintf(buffer, "%s", psp_loc_sys_empty());', 1)
         old_mc_access = (
             "        static char* state_text[4] =\n"
@@ -2418,6 +2738,21 @@ def normalize_source_text(rel_posix: str, txt: str) -> str:
             "        return state_text[zSaveLoad_getMCAccessType()];"
         )
         txt = txt.replace(old_mc_access, "        return (char*)psp_loc_sys_mc_access(zSaveLoad_getMCAccessType());", 1)
+    elif rel_posix == "src/SB/Core/x/xTRC.cpp":
+        txt = txt.replace("\r\n", "\n")
+        txt = txt.replace(
+            '"The analog controller (DUALSHOCK\\xAE" "2) in controller port 1 has been "\n                       "removed. Reinsert the analog controller (DUALSHOCK\\xAE" "2) to continue "\n                       "with the game."',
+            '"PSP controls are not responding. Check the PSP to continue with the game."',
+        ).replace(
+            '"The DUALSHOCK\\xAE" "2 analog controller in controller port 1 has been "\n                       "removed. Reinsert the DUALSHOCK\\xAE" "2 analog controller to continue "\n                       "with the game."',
+            '"PSP controls are not responding. Check the PSP to continue with the game."',
+        ).replace(
+            '"INSERT ANALOG CONTROLLER (DUALSHOCK_2) INTO CONTROLLER PORT 1"',
+            '"PSP controls are not detected."',
+        ).replace(
+            '"The controller in controller port 1 is an unknown type. Connect a "\n                       "standard controller to continue with the game."',
+            '"Unsupported PSP input state. Check the PSP to continue with the game."',
+        )
     elif rel_posix == "src/SB/Game/zEntSimpleObj.cpp":
         if "psp_prop_use_early_lod" not in txt:
             txt = txt.replace("\r\n", "\n")

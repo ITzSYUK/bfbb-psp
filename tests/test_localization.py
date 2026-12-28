@@ -91,6 +91,15 @@ int main(int argc, char** argv)
     assert(psp_loc_font1_extra_charset(extra1, sizeof(extra1)) == 37u);
     assert(psp_loc_font_sb_extra_charset(extra2, sizeof(extra2)) == 70u);
 
+    // Verify block/blocks pluralization in EN and RU modes
+    assert(strcmp(psp_loc_select_block_word(1, 0), "block") == 0);
+    assert(strcmp(psp_loc_select_block_word(2, 0), "blocks") == 0);
+    assert(strcmp(psp_loc_select_block_word(5, 0), "blocks") == 0);
+    assert(strcmp(psp_loc_select_block_word(1, 1), "\xE1\xEB\xEE\xEA") == 0);
+    assert(strcmp(psp_loc_select_block_word(2, 1), "\xE1\xEB\xEE\xEA\xE0") == 0);
+    assert(strcmp(psp_loc_select_block_word(11, 1), "\xE1\xEB\xEE\xEA\xEE\xE2") == 0);
+    assert(strcmp(psp_loc_select_block_word(21, 1), "\xE1\xEB\xEE\xEA") == 0);
+
     puts("psp_localization host test OK");
     return 0;
 }
@@ -106,6 +115,67 @@ class LocalizationTests(unittest.TestCase):
         restored = build_ru_loc.restore_tag_casing(en, dec)
         norm = build_ru_loc.normalize_sentence_case(restored, en)
         self.assertEqual(norm, "{red=0}{blue=0}{green=0.2}СпанчБоб: {reset:color}")
+
+    def test_ellipsis_and_typo_normalization(self) -> None:
+        en = "Hold on... I don't think Krusty Krab is open. Not bad!"
+        ru_raw = "ПОДОЖДИ... И НЕ ДУМАЮ, ЧТО КРАСТИ КРАБС ОТКРЫТ. НЕ ПЛОХО!"
+        out = build_ru_loc.normalize_sentence_case(ru_raw, en)
+        self.assertIn("... и не думаю", out)
+        self.assertIn("Красти Краб", out)
+        self.assertIn("Неплохо!", out)
+
+    def test_en_and_ru_override_hygiene(self) -> None:
+        import re
+        tag_re = re.compile(r"\{[^}]*\}")
+        ps2_en_re = re.compile(r"(PlayStation|PS2|Memory\s*Card|DUALSHOCK|controller\s+port|\b8\s*MB\b|\bR1\b|\bL1\b|\bR2\b|\bL2\b)", re.I)
+        for key, txt in build_ru_loc.EN_PSP_OVERRIDES.items():
+            plain = tag_re.sub(" ", txt)
+            self.assertIsNone(ps2_en_re.search(plain), f"PS2 wording leaked into EN_PSP_OVERRIDES[{key}]: {plain!r}")
+            self.assertEqual(txt.count("{"), txt.count("}"), f"Unbalanced braces in EN_PSP_OVERRIDES[{key}]")
+        # GL02 and GY03 must preserve BadCardAvailable variable in both EN and RU
+        self.assertIn("{var:BadCardAvailable}", build_ru_loc.EN_PSP_OVERRIDES["GL02:095FFA03"])
+        self.assertIn("{var:BadCardAvailable}", build_ru_loc.EN_PSP_OVERRIDES["GY03:095FFA03"])
+        self.assertIn("{var:BadCardAvailable}", build_ru_loc.MANUAL_OVERRIDES["GL02:095FFA03"])
+        self.assertIn("{var:BadCardAvailable}", build_ru_loc.MANUAL_OVERRIDES["GY03:095FFA03"])
+        # 37C3ED46 must restore balanced sound tag in both EN and RU
+        self.assertEqual(build_ru_loc.EN_PSP_OVERRIDES["37C3ED46"].count("{"), build_ru_loc.EN_PSP_OVERRIDES["37C3ED46"].count("}"))
+        self.assertIn("{sound:sbhb01024;speaker=pc}", build_ru_loc.EN_PSP_OVERRIDES["37C3ED46"])
+        self.assertIn("{sound:sbhb01024;speaker=pc}", build_ru_loc.MANUAL_OVERRIDES["37C3ED46"])
+
+    def test_generated_ru_strings_quality(self) -> None:
+        import json
+        import re
+        ru_json = ROOT / "data" / "private" / "ru_loc" / "ru_strings.json"
+        if not ru_json.is_file():
+            self.skipTest("ru_strings.json not generated")
+        entries = json.loads(ru_json.read_text(encoding="utf-8"))
+        tag_re = re.compile(r"\{[^}]*\}")
+        mixed_re = re.compile(r"\b(?=[A-Za-zА-Яа-яЁё]*[A-Za-z])(?=[A-Za-zА-Яа-яЁё]*[А-Яа-яЁё])[A-Za-zА-Яа-яЁё]+\b")
+        bad_ru_re = re.compile(r"(карт[ауыеой]\s+памят|dualshock|playstation|\bps2\b|красти[- ]брабс|шрурвал|почем уже|sтаrт|сомрlете|люби жевать|турецкую пришлепку|приклониться|\bнебыло\b)", re.I)
+        for e in entries:
+            lbl = f"{e.get('scene', '')}:{e['id']}"
+            ru = e["ru"]
+            self.assertEqual(ru.count("{"), ru.count("}"), f"Unbalanced braces in {lbl}: {ru!r}")
+            plain = tag_re.sub(" ", ru)
+            self.assertEqual(mixed_re.findall(plain), [], f"Mixed Latin/Cyrillic word in {lbl}: {plain!r}")
+            self.assertIsNone(bad_ru_re.search(plain), f"Forbidden/pirate wording in {lbl}: {plain!r}")
+
+    def test_shared_mnu5_level_names_are_global(self) -> None:
+        import json
+        ru_json = ROOT / "data" / "private" / "ru_loc" / "ru_strings.json"
+        if not ru_json.is_file():
+            self.skipTest("ru_strings.json not generated")
+        entries = json.loads(ru_json.read_text(encoding="utf-8"))
+        glob_ids = {e["id"] for e in entries if e.get("scene", "") == ""}
+        # All MNU5.HIP shared level-entry banners & warnings + PG12 shared speaker tags
+        for aid in (
+            "153FB743", "1850083D", "26CD6D94", "38B5BA95", "49E8DA36",
+            "4A4370E6", "4D8799B1", "53A9C7C9", "5BD12737", "64B7F6ED",
+            "6D5EDD88", "7612C79D", "87474787", "876AEE1E", "87A07DEE",
+            "8CA5774E", "A366D522", "A9712599", "BBF06A7A", "D2DC5092",
+            "EB3E1E38", "FCCBD489", "FDA34837", "316C88C2", "15C1D569",
+        ):
+            self.assertIn(aid, glob_ids, f"Shared MNU5/PG12 TEXT {aid} must be emitted as global (scene='')")
 
     def test_pack_and_cpp_parser_roundtrip(self) -> None:
         entries = [

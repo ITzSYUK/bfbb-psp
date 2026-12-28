@@ -5,6 +5,7 @@ extern "C" {
 #include "platform.h"
 }
 
+#include "xFont.h"
 #include "xstransvc.h"
 #include "xTextAsset.h"
 #include "zGlobals.h"
@@ -17,6 +18,10 @@ extern "C" {
 #include <string.h>
 
 extern zGlobals globals;
+extern "C" void psp_textbox_refresh_loc(void* tb_ptr);
+extern "C" void psp_talkbox_refresh_loc(void);
+extern "C" void psp_combo_refresh_loc(void);
+extern "C" void psp_hud_text_refresh_loc(void* widget_ptr);
 
 namespace
 {
@@ -151,23 +156,66 @@ extern "C" int psp_loc_get_language(void)
 
 extern "C" void psp_loc_refresh_scene_text(void)
 {
+    xtextbox::clear_layout_cache();
+
     zScene* s = globals.sceneCur;
     if (!s) return;
-    U32 count = s->baseCount[eBaseTypeUIFont];
-    if (count == 0u || !s->baseList[eBaseTypeUIFont]) return;
 
-    zUIFont* uis = (zUIFont*)s->baseList[eBaseTypeUIFont];
-    for (U32 i = 0; i < count; ++i)
+    U32 ui_count = s->baseCount[eBaseTypeUIFont];
+    if (ui_count > 0u && s->baseList[eBaseTypeUIFont])
     {
-        if (uis[i].text_id != 0u)
+        zUIFont* uis = (zUIFont*)s->baseList[eBaseTypeUIFont];
+        for (U32 i = 0; i < ui_count; ++i)
         {
-            xTextAsset* ta = (xTextAsset*)xSTFindAsset(uis[i].text_id, NULL);
-            if (ta)
+            if (uis[i].text_id != 0u)
             {
-                uis[i].text = xTextAssetGetText(ta);
+                xTextAsset* ta = (xTextAsset*)xSTFindAsset(uis[i].text_id, NULL);
+                if (ta)
+                {
+                    uis[i].text = xTextAssetGetText(ta);
+                }
             }
         }
     }
+
+    U32 tb_count = s->baseCount[eBaseTypeTextBox];
+    if (tb_count > 0u && s->baseList[eBaseTypeTextBox])
+    {
+        // ztextbox size is owned by the engine TU; iterate via base pointers stored by zScene.
+        for (U32 i = 0; i < s->num_base; ++i)
+        {
+            if (s->base[i] && s->base[i]->baseType == eBaseTypeTextBox)
+            {
+                psp_textbox_refresh_loc(s->base[i]);
+            }
+        }
+    }
+
+    if (s->baseCount[eBaseTypeTalkBox] > 0u && s->baseList[eBaseTypeTalkBox])
+    {
+        psp_talkbox_refresh_loc();
+    }
+
+    if (s->baseCount[eBaseTypeHUD_text] > 0u && s->baseList[eBaseTypeHUD_text])
+    {
+        for (U32 i = 0; i < s->num_base; ++i)
+        {
+            if (s->base[i] && s->base[i]->baseType == eBaseTypeHUD_text)
+            {
+                psp_hud_text_refresh_loc(s->base[i] + 1);
+            }
+        }
+    }
+
+    psp_combo_refresh_loc();
+    xtextbox::clear_layout_cache();
+
+    platform_log("Loc: refreshed scene text (lang=%s, uif=%u, tb=%u, talk=%u, hud_txt=%u)",
+                 (s_lang == PSP_LOC_LANG_RU) ? "RU" : "EN",
+                 (unsigned)ui_count,
+                 (unsigned)tb_count,
+                 (unsigned)s->baseCount[eBaseTypeTalkBox],
+                 (unsigned)s->baseCount[eBaseTypeHUD_text]);
 }
 
 extern "C" void psp_loc_set_language(int lang)
@@ -305,4 +353,9 @@ extern "C" const char* psp_loc_sys_a_or_b(void)
     // "1 или 2" in CP1251
     static const char kRu[] = "1 \xE8\xEB\xE8 2";
     return psp_loc_is_russian() ? kRu : "1 or 2";
+}
+
+extern "C" const char* psp_loc_sys_block_word(int count)
+{
+    return psp_loc_select_block_word(count, psp_loc_is_russian());
 }

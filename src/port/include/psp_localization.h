@@ -266,6 +266,22 @@ inline size_t psp_loc_font_sb_extra_charset(uint8_t* out, size_t cap)
     return sizeof(kExtra);
 }
 
+inline const char* psp_loc_select_block_word(int count, int is_ru)
+{
+    if (!is_ru)
+    {
+        return (count == 1) ? "block" : "blocks";
+    }
+    int n = count < 0 ? -count : count;
+    int m100 = n % 100;
+    int m10 = n % 10;
+    // "блок" / "блока" / "блоков" in CP1251
+    if (m100 >= 11 && m100 <= 14) return "\xE1\xEB\xEE\xEA\xEE\xE2";
+    if (m10 == 1) return "\xE1\xEB\xEE\xEA";
+    if (m10 >= 2 && m10 <= 4) return "\xE1\xEB\xEE\xEA\xE0";
+    return "\xE1\xEB\xEE\xEA\xEE\xE2";
+}
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -286,6 +302,7 @@ const char* psp_loc_sys_empty(void);
 const char* psp_loc_sys_corrupt_save(void);
 const char* psp_loc_sys_mc_access(int state_idx);
 const char* psp_loc_sys_a_or_b(void);
+const char* psp_loc_sys_block_word(int count);
 
 #ifdef __cplusplus
 }
