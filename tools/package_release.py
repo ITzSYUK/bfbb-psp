@@ -88,6 +88,7 @@ def build_release_zip(
     output_zip: Path,
     root: Path = ROOT,
     eboot: Path | None = None,
+    ru_loc: Path | None = None,
     python_embed: Path | None = None,
     ffmpeg_bin: Path | None = None,
 ) -> list[str]:
@@ -145,6 +146,16 @@ def build_release_zip(
             if bi.is_file():
                 add_file(bi, "prebuilt/build-info.json")
 
+        ru_loc_src = ru_loc
+        if ru_loc_src is None and eboot_src is not None:
+            cand_ru = eboot_src.parent / "ru_loc.bin"
+            if cand_ru.is_file():
+                ru_loc_src = cand_ru
+        if ru_loc_src is not None:
+            if not ru_loc_src.is_file():
+                raise FileNotFoundError(f"--ru-loc file not found: {ru_loc_src}")
+            add_file(ru_loc_src, "prebuilt/ru_loc.bin")
+
         if python_embed is not None:
             if not python_embed.is_dir():
                 raise FileNotFoundError(f"--python-embed directory not found: {python_embed}")
@@ -172,6 +183,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tag", default="portable", help="Package tag (e.g. win64, source-kit)")
     parser.add_argument("--output", type=Path, default=None, help="Explicit output .zip path")
     parser.add_argument("--eboot", type=Path, default=None, help="Optional EBOOT.PBP to bundle as prebuilt/EBOOT.PBP")
+    parser.add_argument("--ru-loc", type=Path, default=None, help="Optional ru_loc.bin to bundle as prebuilt/ru_loc.bin")
     parser.add_argument("--python-embed", type=Path, default=None, help="Optional portable Python directory")
     parser.add_argument("--ffmpeg", type=Path, default=None, help="Optional ffmpeg binary to bundle in bin/")
     args = parser.parse_args(argv)
@@ -181,6 +193,7 @@ def main(argv: list[str] | None = None) -> int:
         output_zip=out_zip,
         root=ROOT,
         eboot=args.eboot,
+        ru_loc=args.ru_loc,
         python_embed=args.python_embed,
         ffmpeg_bin=args.ffmpeg,
     )

@@ -423,6 +423,8 @@ class WebBuilderUnitTests(unittest.TestCase):
             t = Path(tmp)
             fake_eboot = t / "EBOOT.PBP"
             fake_eboot.write_bytes(b"\x00PBP-RELEASE")
+            fake_ru = t / "ru_loc.bin"
+            fake_ru.write_bytes(b"RLOC\x03\x00\x00\x00")
             py_dir = t / "py"
             py_dir.mkdir()
             (py_dir / "python.exe").write_bytes(b"MZ")
@@ -438,9 +440,11 @@ class WebBuilderUnitTests(unittest.TestCase):
                 output_zip=out_zip,
                 root=ROOT,
                 eboot=fake_eboot,
+                ru_loc=fake_ru,
                 python_embed=py_dir,
                 ffmpeg_bin=ff_exe,
             )
+            self.assertIn("prebuilt/ru_loc.bin", packed)
             self.assertIn("python-embed/python.exe", packed)
             self.assertIn("bin/ffmpeg.exe", packed)
             self.assertIn("bin/FFMPEG-LICENSE.txt", packed)
