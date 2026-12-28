@@ -1,5 +1,7 @@
 # BFBB PSP
 
+![SpongeBob SquarePants: Battle for Bikini Bottom — PSP Edition](assets/bfbb-psp-banner.jpg)
+
 **SpongeBob SquarePants: Battle for Bikini Bottom** — native C++ homebrew port for PlayStation Portable (PSP-2000 / 3000 / Go / Street) and PPSSPP.
 
 A full, playable port of the 2003 console classic running natively at **480×272** using the PSP GU renderer, Media Engine ADPCM audio, hardware JPEG FMV playback, Memory Stick saves, and 4 MiB eDRAM support — playable from start to finale.
