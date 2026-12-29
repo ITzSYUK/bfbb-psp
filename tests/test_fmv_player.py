@@ -59,10 +59,7 @@ class FmvPlayerTests(unittest.TestCase):
         except RuntimeError:
             return
 
-        import re
-        import struct
-
-        def active_crop_of_first_frame(pmj_path: Path) -> tuple[int, int, int, int]:
+        def active_bbox_of_first_frame(pmj_path: Path) -> tuple[int, int, int, int]:
             data = pmj_path.read_bytes()
             hdr_sz = convert_fmv_psp.HDR_STRUCT.size
             frm_sz = convert_fmv_psp.FRAME_STRUCT.size
@@ -71,13 +68,17 @@ class FmvPlayerTests(unittest.TestCase):
             jpg_path = pmj_path.with_suffix(".jpg")
             jpg_path.write_bytes(jpg)
             p = subprocess.run(
-                [ffmpeg_bin, "-hide_banner", "-i", convert_fmv_psp._to_ffmpeg_path(ffmpeg_bin, jpg_path),
-                 "-vf", "cropdetect=24:2:0", "-f", "null", "-"],
-                capture_output=True, text=True, check=True,
+                [ffmpeg_bin, "-hide_banner", "-loglevel", "error",
+                 "-i", convert_fmv_psp._to_ffmpeg_path(ffmpeg_bin, jpg_path),
+                 "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"],
+                capture_output=True, check=True,
             )
-            m = re.search(r"crop=(\d+):(\d+):(\d+):(\d+)", p.stderr)
-            self.assertIsNotNone(m, p.stderr)
-            return tuple(int(m.group(i)) for i in range(1, 5))
+            raw = p.stdout
+            self.assertEqual(len(raw), 480 * 272)
+            xs = [x for y in range(272) for x in range(480) if raw[y * 480 + x] > 128]
+            ys = [y for y in range(272) if any(raw[y * 480 + x] > 128 for x in range(480))]
+            self.assertTrue(xs and ys, "Expected bright active region in converted frame")
+            return max(xs) - min(xs) + 1, max(ys) - min(ys) + 1, min(xs), min(ys)
 
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
@@ -92,13 +93,10 @@ class FmvPlayerTests(unittest.TestCase):
             )
             pal_pmj = td / "NickLogo.pmj"
             convert_fmv_psp.convert_video_with_ffmpeg(pal_src, pal_pmj, ffmpeg=ffmpeg_bin)
-            w, h, x, y = active_crop_of_first_frame(pal_pmj)
-            # 4:3 inside 480x272 => 362x272 (pillarboxed ~59px left/right), NOT 272x272!
-            self.assertGreaterEqual(w, 358)
-            self.assertLessEqual(w, 366)
-            self.assertEqual(h, 272)
-            self.assertGreaterEqual(x, 56)
-            self.assertLessEqual(x, 62)
+            w, h, x, y = active_bbox_of_first_frame(pal_pmj)
+            # 4:3 inside 480x272 => 362x272 (pillarboxed 58/60px for yuv420p even x), NOT 272x272!
+            self.assertEqual((w, h), (362, 272))
+            self.assertIn(x, (58, 59))
             self.assertEqual(y, 0)
 
             # Synthetic 16:9 non-PS2 video (.mp4) keeps full 16:9 width
@@ -112,9 +110,10 @@ class FmvPlayerTests(unittest.TestCase):
             )
             mp4_pmj = td / "wide.pmj"
             convert_fmv_psp.convert_video_with_ffmpeg(mp4_src, mp4_pmj, ffmpeg=ffmpeg_bin)
-            w2, h2, _x2, _y2 = active_crop_of_first_frame(mp4_pmj)
-            self.assertEqual(w2, 480)
-            self.assertGreaterEqual(h2, 268)
+            w2, h2, x2, y2 = active_bbox_of_first_frame(mp4_pmj)
+            self.assertEqual((w2, h2), (480, 270))
+            self.assertEqual(x2, 0)
+            self.assertIn(y2, (0, 1))
 
     def test_pmj1_packer_and_cpp_parser_asan(self):
         if not shutil.which("g++"):
