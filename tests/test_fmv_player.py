@@ -33,6 +33,89 @@ class FmvPlayerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             convert_fmv_psp.validate_baseline_yuv420_jpeg(valid_jpg.replace(b"\x22\x00", b"\x21\x00"), 480, 272)
 
+    def test_ps2_pal_psp_fmv_name_mapping_and_suffixes(self):
+        self.assertIn(".pss", convert_fmv_psp.PS2_FMV_SUFFIXES)
+        self.assertIn(".psp", convert_fmv_psp.PS2_FMV_SUFFIXES)
+        self.assertEqual(convert_fmv_psp.resolve_ps2_fmv_output_name("DEMO1.PSS"), "demo1.pmj")
+        self.assertEqual(convert_fmv_psp.resolve_ps2_fmv_output_name("DEMO1.PSP"), "demo1.pmj")
+        self.assertEqual(convert_fmv_psp.resolve_ps2_fmv_output_name("RWLOGO.PSP"), "RWLogo.pmj")
+        self.assertEqual(convert_fmv_psp.resolve_ps2_fmv_output_name("THQLOGO.PSP"), "THQLogo.pmj")
+        self.assertEqual(convert_fmv_psp.resolve_ps2_fmv_output_name("CUSTOM.PSP"), "CUSTOM.pmj")
+        self.assertEqual(len(convert_fmv_psp.PS2_PAL_FMV_NAME_MAP), 7)
+
+    def test_ps2_video_filter_enforces_4_3_dar_and_deinterlace(self):
+        vf_pal = convert_fmv_psp.build_ffmpeg_video_filter(Path("NICKLOGO.PSP"))
+        vf_usa = convert_fmv_psp.build_ffmpeg_video_filter(Path("HILOGO.PSS"))
+        vf_mp4 = convert_fmv_psp.build_ffmpeg_video_filter(Path("intro.mp4"))
+
+        self.assertIn("bwdif=mode=0:parity=auto:deint=interlaced,", vf_pal)
+        self.assertIn(",setdar=4/3,", vf_pal)
+        self.assertIn(",setdar=4/3,", vf_usa)
+        self.assertNotIn("setdar=4/3", vf_mp4)
+        self.assertIn("pad=480:272:(ow-iw)/2:(oh-ih)/2:color=black", vf_pal)
+
+        try:
+            ffmpeg_bin = convert_fmv_psp.find_ffmpeg()
+        except RuntimeError:
+            return
+
+        import re
+        import struct
+
+        def active_crop_of_first_frame(pmj_path: Path) -> tuple[int, int, int, int]:
+            data = pmj_path.read_bytes()
+            hdr_sz = convert_fmv_psp.HDR_STRUCT.size
+            frm_sz = convert_fmv_psp.FRAME_STRUCT.size
+            jpg_len, _aud_len, _pts = convert_fmv_psp.FRAME_STRUCT.unpack_from(data, hdr_sz)
+            jpg = data[hdr_sz + frm_sz:hdr_sz + frm_sz + jpg_len]
+            jpg_path = pmj_path.with_suffix(".jpg")
+            jpg_path.write_bytes(jpg)
+            p = subprocess.run(
+                [ffmpeg_bin, "-hide_banner", "-i", convert_fmv_psp._to_ffmpeg_path(ffmpeg_bin, jpg_path),
+                 "-vf", "cropdetect=24:2:0", "-f", "null", "-"],
+                capture_output=True, text=True, check=True,
+            )
+            m = re.search(r"crop=(\d+):(\d+):(\d+):(\d+)", p.stderr)
+            self.assertIsNotNone(m, p.stderr)
+            return tuple(int(m.group(i)) for i in range(1, 5))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            # Synthetic PAL-like 512x512 SAR 1:1 MPEG-PS (.psp) with bright solid frame
+            pal_src = td / "NICKLOGO.PSP"
+            subprocess.run(
+                [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error",
+                 "-f", "lavfi", "-i", "color=c=white:s=512x512:r=25:d=0.2",
+                 "-c:v", "mpeg2video", "-aspect", "1:1", "-f", "mpeg",
+                 convert_fmv_psp._to_ffmpeg_path(ffmpeg_bin, pal_src)],
+                check=True,
+            )
+            pal_pmj = td / "NickLogo.pmj"
+            convert_fmv_psp.convert_video_with_ffmpeg(pal_src, pal_pmj, ffmpeg=ffmpeg_bin)
+            w, h, x, y = active_crop_of_first_frame(pal_pmj)
+            # 4:3 inside 480x272 => 362x272 (pillarboxed ~59px left/right), NOT 272x272!
+            self.assertGreaterEqual(w, 358)
+            self.assertLessEqual(w, 366)
+            self.assertEqual(h, 272)
+            self.assertGreaterEqual(x, 56)
+            self.assertLessEqual(x, 62)
+            self.assertEqual(y, 0)
+
+            # Synthetic 16:9 non-PS2 video (.mp4) keeps full 16:9 width
+            mp4_src = td / "wide.mp4"
+            subprocess.run(
+                [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "error",
+                 "-f", "lavfi", "-i", "color=c=white:s=640x360:r=30:d=0.2",
+                 "-c:v", "mpeg4",
+                 convert_fmv_psp._to_ffmpeg_path(ffmpeg_bin, mp4_src)],
+                check=True,
+            )
+            mp4_pmj = td / "wide.pmj"
+            convert_fmv_psp.convert_video_with_ffmpeg(mp4_src, mp4_pmj, ffmpeg=ffmpeg_bin)
+            w2, h2, _x2, _y2 = active_crop_of_first_frame(mp4_pmj)
+            self.assertEqual(w2, 480)
+            self.assertGreaterEqual(h2, 268)
+
     def test_pmj1_packer_and_cpp_parser_asan(self):
         if not shutil.which("g++"):
             self.skipTest("Host g++ unavailable; run in WSL")

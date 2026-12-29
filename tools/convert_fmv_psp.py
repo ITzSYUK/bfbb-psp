@@ -33,6 +33,33 @@ PS2_FMV_NAME_MAP = {
     "DEMO1.PSS": "demo1.pmj",
 }
 
+# Europe PAL (SLES-51968) uses .PSP MPEG-PS containers and omits FOP & HILOGO.
+PS2_PAL_FMV_NAME_MAP = {
+    "TAK.PSP": "Tak.pmj",
+    "JN.PSP": "JN.pmj",
+    "SB.PSP": "SB.pmj",
+    "THQLOGO.PSP": "THQLogo.pmj",
+    "NICKLOGO.PSP": "NickLogo.pmj",
+    "RWLOGO.PSP": "RWLogo.pmj",
+    "DEMO1.PSP": "demo1.pmj",
+}
+
+PS2_ALL_FMV_NAME_MAP = {**PS2_FMV_NAME_MAP, **PS2_PAL_FMV_NAME_MAP}
+PS2_FMV_SUFFIXES = (".pss", ".psp")
+
+
+def resolve_ps2_fmv_output_name(clean_name: str) -> str:
+    """Map an uppercase PS2 ISO /FMV/ filename (.PSS or .PSP) to its canonical .pmj name."""
+    upper = clean_name.upper()
+    if upper in PS2_ALL_FMV_NAME_MAP:
+        return PS2_ALL_FMV_NAME_MAP[upper]
+    stem = upper
+    for ext in (".PSS", ".PSP"):
+        if stem.endswith(ext):
+            stem = stem[: -len(ext)]
+            break
+    return f"{stem}.pmj"
+
 FALLBACK_FFMPEG_PATHS = (
     Path("/mnt/c/Program Files/File Converter/ffmpeg.exe"),
     Path(r"C:\Program Files\File Converter\ffmpeg.exe"),
@@ -268,7 +295,12 @@ def write_pmj1(
     }
 
 
-def _extract_iso9660_fmvs(iso_path: Path, out_dir: Path) -> list[tuple[str, Path]]:
+def _extract_iso9660_fmvs(
+    iso_path: Path,
+    out_dir: Path,
+    *,
+    cancel_check=None,
+) -> list[tuple[str, Path]]:
     extracted: list[tuple[str, Path]] = []
     with iso_path.open("rb") as f:
         f.seek(16 * 2048)
@@ -298,6 +330,8 @@ def _extract_iso9660_fmvs(iso_path: Path, out_dir: Path) -> list[tuple[str, Path
         d2 = f.read(fmv_dir[1])
         pos = 0
         while pos < len(d2):
+            if cancel_check is not None:
+                cancel_check()
             rl = d2[pos]
             if rl == 0:
                 pos = ((pos // 2048) + 1) * 2048
@@ -315,6 +349,8 @@ def _extract_iso9660_fmvs(iso_path: Path, out_dir: Path) -> list[tuple[str, Path
             rem = size
             with dst.open("wb") as out_f:
                 while rem > 0:
+                    if cancel_check is not None:
+                        cancel_check()
                     chunk = f.read(min(rem, 1024 * 1024))
                     if not chunk:
                         raise IOError(f"Truncated read from ISO for {clean_name}")
@@ -322,6 +358,36 @@ def _extract_iso9660_fmvs(iso_path: Path, out_dir: Path) -> list[tuple[str, Path
                     rem -= len(chunk)
             extracted.append((clean_name, dst))
     return extracted
+
+
+def build_ffmpeg_video_filter(
+    src: Path,
+    *,
+    width: int = 480,
+    height: int = 272,
+    fps_num: int = DEFAULT_FPS_NUM,
+    fps_den: int = DEFAULT_FPS_DEN,
+) -> str:
+    """Build the ffmpeg video filter chain for PMJ1 conversion.
+
+    PS2 BFBB FMVs always target a 4:3 display, including PAL .PSP assets encoded as
+    anamorphic 512x512 with MPEG-2 aspect_ratio_information=1 (SAR 1:1 / DAR 1:1) and
+    interlaced BFF streams like PAL DEMO1.PSP. Non-PS2 sources keep their native DAR.
+    """
+    fps_expr = f"{fps_num}/{fps_den}"
+    filters = [
+        "bwdif=mode=0:parity=auto:deint=interlaced",
+        f"fps={fps_expr}",
+    ]
+    if src.suffix.lower() in PS2_FMV_SUFFIXES:
+        filters.append("setdar=4/3")
+    filters.extend([
+        rf"scale=w=min({width}\,trunc({height}*dar/2)*2):h=min({height}\,trunc({width}/dar/2)*2):flags=lanczos",
+        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black",
+        "setsar=1",
+        "format=yuvj420p",
+    ])
+    return ",".join(filters)
 
 
 def convert_video_with_ffmpeg(
@@ -340,21 +406,18 @@ def convert_video_with_ffmpeg(
 ) -> dict[str, int]:
     ffmpeg_bin = ffmpeg or find_ffmpeg()
     samples_per_frame = compute_samples_per_frame(audio_rate, fps_num, fps_den)
-    fps_expr = f"{fps_num}/{fps_den}"
 
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         tmp_dir = Path(tmp)
         frame_pat = tmp_dir / "f_%06d.jpg"
         pcm_path = tmp_dir / "audio.pcm"
 
-        # Respect non-square SAR (e.g. PS2 HILOGO.PSS 640x448 SAR 14:15 -> DAR 4:3),
-        # fit inside 480x272 preserving aspect ratio, pad to 16x16 MCU alignment, output full-range JPEG 4:2:0.
-        vf = (
-            f"fps={fps_expr},"
-            f"scale=trunc(iw*sar/2)*2:ih,"
-            f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
-            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,"
-            f"setsar=1,format=yuvj420p"
+        vf = build_ffmpeg_video_filter(
+            src,
+            width=width,
+            height=height,
+            fps_num=fps_num,
+            fps_den=fps_den,
         )
         subprocess.run(
             [
@@ -384,7 +447,7 @@ def convert_video_with_ffmpeg(
                 capture_output=True,
             )
             has_audio = res.returncode == 0 and pcm_path.is_file() and pcm_path.stat().st_size > 0
-        elif src.suffix.lower() == ".pss":
+        elif src.suffix.lower() in PS2_FMV_SUFFIXES:
             pss_audio = demux_ps2_pss_audio(src)
             if pss_audio is not None:
                 raw_interleaved, src_rate, src_ch = pss_audio
@@ -475,16 +538,20 @@ def main() -> int:
             ap.error("--out-dir is required with --from-ps2-iso")
         wanted = None
         if args.only:
-            wanted = {s.strip().upper().removesuffix(".PMJ").removesuffix(".PSS") for s in args.only.split(",") if s.strip()}
+            wanted = {
+                s.strip().upper().removesuffix(".PMJ").removesuffix(".PSS").removesuffix(".PSP")
+                for s in args.only.split(",")
+                if s.strip()
+            }
         args.out_dir.mkdir(parents=True, exist_ok=True)
         total_bytes = 0
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             extracted = _extract_iso9660_fmvs(args.from_ps2_iso, Path(tmp))
             for clean_name, pss_path in sorted(extracted):
-                stem = clean_name.removesuffix(".PSS")
+                stem = clean_name.removesuffix(".PSS").removesuffix(".PSP")
                 if wanted is not None and stem not in wanted:
                     continue
-                out_name = PS2_FMV_NAME_MAP.get(clean_name, f"{stem}.pmj")
+                out_name = resolve_ps2_fmv_output_name(clean_name)
                 out_path = args.out_dir / out_name
                 info = convert_video_with_ffmpeg(
                     pss_path, out_path,

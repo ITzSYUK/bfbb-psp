@@ -61,7 +61,7 @@ def _make_quick_readme(*, bundled_python: bool, bundled_ffmpeg: bool) -> str:
         "   - Windows: double-click Start-BFBB-Builder.bat\n"
         "   - Linux:   ./Start-BFBB-Builder.sh\n"
         "   - macOS:   ./Start-BFBB-Builder.command\n"
-        "2. In your browser (EN / RU), select your own PS2 USA ISO (SLUS-20680)\n"
+        "2. In your browser (EN / RU), select your own PS2 ISO (USA SLUS-20680 or Europe PAL SLES-51968)\n"
         "   and an output folder (or a connected PSP drive).\n"
         "3. Click \"Build PSP Port\", then copy the output folder to:\n"
         "   ms0:/PSP/GAME/BFBB_PSP/\n"

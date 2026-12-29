@@ -4,22 +4,22 @@
   const I18N = {
     en: {
       title: "BFBB PSP BUILDER",
-      subtitle: "PlayStation 2 (SLUS-20680) → Native PSP Port",
+      subtitle: "PlayStation 2 (USA / PAL) → Native PSP Port",
       mode_player: "Player Mode",
       mode_dev: "Developer Mode",
       update_only_title: "Update EBOOT & Settings only",
       update_only_desc: "Keep existing HIP/HOP & FMV files untouched (saves are never modified).",
-      step1_title: "Select PS2 USA ISO (SLUS-20680)",
-      iso_placeholder: "C:\\Games\\SpongeBob BFBB (USA).iso",
+      step1_title: "Select PS2 ISO (SLUS-20680 / SLES-51968)",
+      iso_placeholder: "C:\\Games\\SpongeBob BFBB (USA or Europe).iso",
       out_placeholder: "E:\\PSP\\GAME\\BFBB_PSP",
       btn_browse: "Browse…",
       btn_verify: "Verify",
       btn_scan_psp: "Scan PSP",
       step2_title: "Output Folder & Quick Menu Defaults",
       step2_desc: "Pick a PC folder or a connected PSP drive (ms0:/PSP/GAME/BFBB_PSP).",
-      include_fmv: "Include FMV Cutscenes (9/9 .pmj)",
+      include_fmv: "Include FMV Cutscenes (.pmj)",
       include_fmv_desc: "Requires ffmpeg. Uncheck to build faster without video cutscenes.",
-      ffmpeg_found: "ffmpeg detected — all 9 cutscenes will be encoded to PSP JPEG.",
+      ffmpeg_found: "ffmpeg detected — FMV cutscenes will be encoded to PSP JPEG.",
       ffmpeg_missing: "ffmpeg not found — FMVs will be skipped automatically (game remains playable).",
       qm_defaults_title: "Initial Quick Menu Settings",
       qm_defaults_hint: "Change anytime in-game with L + R + SELECT",
@@ -59,28 +59,32 @@
       btn_build: "Build PSP Port",
       btn_update: "Update EBOOT & Settings",
       btn_cancel: "Cancel",
+      btn_cancelling: "Cancelling…",
       log_toggle: "Show build log",
       done_title: "Ready to play on PSP!",
       done_title_update: "EBOOT & settings updated!",
       done_copy_tip: "If not written directly to your Memory Stick, copy the output folder to ms0:/PSP/GAME/BFBB_PSP/ and launch from XMB (enable ARK “Use Extra Memory”).",
       btn_open_folder: "Open Folder",
-      footer_legal: "Bring your own PS2 USA SLUS-20680 ISO",
+      footer_legal: "Bring your own PS2 ISO (USA SLUS-20680 or Europe PAL SLES-51968)",
       footer_hotkey: "Quick Menu in-game:",
       no_psp_drives: "No removable/PSP drives detected — you can browse any folder manually.",
       psp_tag: "PSP",
       free_suffix: "free",
       low_space_warn: "low space (<1.2 GiB)",
-      iso_valid_fmt: "✓ Valid PS2 USA ISO ({serial}) — {arch}/{expArch} HIP/HOP · {fmv}/{expFmv} FMV · {size}",
+      iso_valid_fmt: "✓ Valid PS2 {region} ISO ({serial}) — {arch}/{expArch} HIP/HOP · {fmv}/{expFmv} FMV · {size}",
       err_empty_path: "Please select a PS2 ISO file.",
       err_not_found: "File not found.",
-      err_wrong_platform_gc: "This is a GameCube image ({serial}), not the PS2 USA SLUS-20680 ISO.",
-      err_wrong_region: "Unsupported PS2 region ({serial}). Please use the USA release (SLUS-20680).",
-      err_wrong_game: "Unexpected PS2 serial ({serial}). Please select SpongeBob BFBB USA (SLUS-20680).",
+      err_wrong_platform_gc: "This is a GameCube image ({serial}), not a supported PS2 ISO (SLUS-20680 / SLES-51968).",
+      err_wrong_region: "Unsupported PS2 region ({serial}). Supported releases: USA (SLUS-20680) and Europe PAL (SLES-51968).",
+      err_wrong_game: "Unexpected PS2 serial ({serial}). Please select SpongeBob BFBB PS2 (SLUS-20680 or SLES-51968).",
       err_invalid_iso: "Not a valid ISO9660 disc image.",
       err_missing_system_cnf: "Could not find PS2 SYSTEM.CNF inside ISO.",
       err_incomplete_iso: "ISO is missing required BFBB archives or SB.INI.",
       err_out_required: "Please choose an output folder first.",
       err_missing_eboot: "You downloaded the source code without EBOOT.PBP — download the ready-to-use archive from GitHub Releases (https://github.com/ITzSYUK/bfbb-psp/releases) or build EBOOT.PBP from source.",
+      err_output_drive_disconnected: "Output drive / PSP Memory Stick was disconnected during the build. Conversion stopped.",
+      err_iso_disconnected: "Source PS2 ISO drive became unavailable during the build. Conversion stopped.",
+      err_disk_full: "Not enough free space on the destination drive. Free up space and try again.",
       stage_validate: "VERIFY",
       stage_verify: "VERIFY",
       stage_convert: "HIP/HOP",
@@ -88,6 +92,7 @@
       stage_copy: "EBOOT",
       stage_configs: "CONFIG",
       stage_done: "DONE",
+      stage_cancelling: "CANCELLING",
       stage_cancelled: "CANCELLED",
       stage_error: "ERROR",
       summary_full: "Converted {arch} archive(s) & {fmv} FMV video(s) in {sec}s · Configs: {cfg}",
@@ -101,27 +106,27 @@
       eboot_tip_missing: "Source code without EBOOT.PBP — download the ready-to-use archive from GitHub Releases or build from source",
       fmv_ok: "FMV: ffmpeg OK",
       fmv_missing: "FMV: no ffmpeg",
-      fmv_tip_ok: "ffmpeg detected — all 9 FMV cutscenes can be encoded",
+      fmv_tip_ok: "ffmpeg detected — FMV cutscenes can be encoded",
       fmv_tip_missing: "ffmpeg not found — FMV cutscenes will be skipped",
     },
     ru: {
       title: "BFBB PSP BUILDER",
-      subtitle: "PlayStation 2 (SLUS-20680) → Нативный порт PSP",
+      subtitle: "PlayStation 2 (USA / PAL) → Нативный порт PSP",
       mode_player: "Режим игрока",
       mode_dev: "Режим разработчика",
       update_only_title: "Обновить только EBOOT и настройки",
       update_only_desc: "Не переконвертировать HIP/HOP и FMV (сохранения не затрагиваются).",
-      step1_title: "Выберите образ PS2 USA (SLUS-20680)",
-      iso_placeholder: "C:\\Games\\SpongeBob BFBB (USA).iso",
+      step1_title: "Выберите образ PS2 (SLUS-20680 / SLES-51968)",
+      iso_placeholder: "C:\\Games\\SpongeBob BFBB (USA или Europe).iso",
       out_placeholder: "E:\\PSP\\GAME\\BFBB_PSP",
       btn_browse: "Обзор…",
       btn_verify: "Проверить",
       btn_scan_psp: "Найти PSP",
       step2_title: "Папка вывода и настройки Quick Menu",
       step2_desc: "Выберите папку на ПК или подключённую PSP (ms0:/PSP/GAME/BFBB_PSP).",
-      include_fmv: "Включить видеоролики FMV (9/9 .pmj)",
+      include_fmv: "Включить видеоролики FMV (.pmj)",
       include_fmv_desc: "Требуется ffmpeg. Снимите галочку для быстрой сборки без роликов.",
-      ffmpeg_found: "ffmpeg найден — все 9 роликов будут перекодированы под аппаратный JPEG PSP.",
+      ffmpeg_found: "ffmpeg найден — видеоролики FMV будут перекодированы под аппаратный JPEG PSP.",
       ffmpeg_missing: "ffmpeg не найден — ролики FMV будут пропущены (игра полностью проходима).",
       qm_defaults_title: "Начальные настройки Quick Menu",
       qm_defaults_hint: "Меняются в любой момент в игре: L + R + SELECT",
@@ -161,28 +166,32 @@
       btn_build: "Собрать порт PSP",
       btn_update: "Обновить EBOOT и настройки",
       btn_cancel: "Отмена",
+      btn_cancelling: "Отмена…",
       log_toggle: "Показать лог сборки",
       done_title: "Готово к запуску на PSP!",
       done_title_update: "EBOOT и настройки обновлены!",
       done_copy_tip: "Если папка сохранена не на карту памяти, скопируйте её в ms0:/PSP/GAME/BFBB_PSP/ и запустите из XMB (включите «Use Extra Memory» в ARK).",
       btn_open_folder: "Открыть папку",
-      footer_legal: "Нужен собственный образ PS2 USA SLUS-20680",
+      footer_legal: "Нужен собственный образ PS2 (USA SLUS-20680 или Europe PAL SLES-51968)",
       footer_hotkey: "Quick Menu в игре:",
       no_psp_drives: "Съёмные диски / PSP не найдены — выберите папку вручную.",
       psp_tag: "PSP",
       free_suffix: "свободно",
       low_space_warn: "мало места (<1.2 ГиБ)",
-      iso_valid_fmt: "✓ Образ PS2 USA корректен ({serial}) — {arch}/{expArch} HIP/HOP · {fmv}/{expFmv} FMV · {size}",
+      iso_valid_fmt: "✓ Образ PS2 {region} корректен ({serial}) — {arch}/{expArch} HIP/HOP · {fmv}/{expFmv} FMV · {size}",
       err_empty_path: "Выберите файл образа PS2 ISO.",
       err_not_found: "Файл не найден.",
-      err_wrong_platform_gc: "Это образ GameCube ({serial}), а нужен PS2 USA SLUS-20680.",
-      err_wrong_region: "Неподдерживаемый регион PS2 ({serial}). Нужна USA-версия (SLUS-20680).",
-      err_wrong_game: "Неожиданный код PS2 ({serial}). Выберите SpongeBob BFBB USA (SLUS-20680).",
+      err_wrong_platform_gc: "Это образ GameCube ({serial}), а нужен образ PS2 (SLUS-20680 или SLES-51968).",
+      err_wrong_region: "Неподдерживаемый регион PS2 ({serial}). Поддерживаются USA (SLUS-20680) и Europe PAL (SLES-51968).",
+      err_wrong_game: "Неожиданный код PS2 ({serial}). Выберите SpongeBob BFBB PS2 (SLUS-20680 или SLES-51968).",
       err_invalid_iso: "Файл не является корректным образом ISO9660.",
       err_missing_system_cnf: "Не найден SYSTEM.CNF внутри образа PS2.",
       err_incomplete_iso: "В образе отсутствуют обязательные архивы BFBB или SB.INI.",
       err_out_required: "Сначала выберите папку вывода.",
       err_missing_eboot: "Вы скачали исходники без EBOOT.PBP — скачайте готовый архив из GitHub Releases (https://github.com/ITzSYUK/bfbb-psp/releases) или соберите EBOOT.PBP из исходников.",
+      err_output_drive_disconnected: "Целевой диск / карта памяти PSP отключились во время сборки. Конвертация остановлена.",
+      err_iso_disconnected: "Диск с исходным образом PS2 ISO стал недоступен во время сборки. Конвертация остановлена.",
+      err_disk_full: "Недостаточно свободного места на целевом диске. Освободите место и попробуйте снова.",
       stage_validate: "ПРОВЕРКА",
       stage_verify: "ПРОВЕРКА",
       stage_convert: "HIP/HOP",
@@ -190,6 +199,7 @@
       stage_copy: "EBOOT",
       stage_configs: "КОНФИГ",
       stage_done: "ГОТОВО",
+      stage_cancelling: "ОТМЕНА",
       stage_cancelled: "ОТМЕНЕНО",
       stage_error: "ОШИБКА",
       summary_full: "Конвертировано архивов: {arch}, FMV: {fmv} за {sec}с · Конфигов: {cfg}",
@@ -203,7 +213,7 @@
       eboot_tip_missing: "Исходники без EBOOT.PBP — скачайте готовый архив из GitHub Releases или соберите EBOOT.PBP из исходников",
       fmv_ok: "FMV: ffmpeg OK",
       fmv_missing: "FMV: нет ffmpeg",
-      fmv_tip_ok: "Найден ffmpeg — все 9 видеороликов будут перекодированы для PSP",
+      fmv_tip_ok: "Найден ffmpeg — видеоролики FMV будут перекодированы для PSP",
       fmv_tip_missing: "ffmpeg не найден — видеоролики будут пропущены",
     }
   };
@@ -228,6 +238,7 @@
   let lastDrives = [];
   let lastDoneDir = "";
   let lastBuildError = null;
+  let lastProgressState = null;
   let eventSource = null;
 
   function t(key, vars = {}) {
@@ -272,6 +283,7 @@
     renderDrives();
     renderSlider();
     renderBuildError();
+    if (lastProgressState) applyProgress(lastProgressState);
   }
 
   function renderBuildError() {
@@ -344,6 +356,7 @@
     if (lastIsoResult.valid) {
       box.classList.add("ok");
       box.textContent = t("iso_valid_fmt", {
+        region: lastIsoResult.region_label || "USA (NTSC)",
         serial: lastIsoResult.serial,
         arch: lastIsoResult.archive_count,
         expArch: lastIsoResult.expected_archives,
@@ -462,9 +475,14 @@
   }
 
   function applyProgress(st) {
+    lastProgressState = st;
     const running = Boolean(st.running);
+    const cancelling = Boolean(st.cancelling);
     $("btn-build").disabled = running;
-    $("btn-cancel").classList.toggle("hidden", !running);
+    const cancelBtn = $("btn-cancel");
+    cancelBtn.classList.toggle("hidden", !running);
+    cancelBtn.disabled = cancelling;
+    cancelBtn.textContent = t(cancelling ? "btn_cancelling" : "btn_cancel");
 
     if (st.status === "idle") return;
 
@@ -633,7 +651,15 @@
   $("btn-refresh-drives").addEventListener("click", refreshDrives);
   $("btn-build").addEventListener("click", onBuildClick);
   $("btn-cancel").addEventListener("click", async () => {
-    try { await apiPost("/api/cancel"); } catch { /* ignore */ }
+    const btn = $("btn-cancel");
+    btn.disabled = true;
+    btn.textContent = t("btn_cancelling");
+    try {
+      await apiPost("/api/cancel");
+    } catch {
+      btn.disabled = false;
+      btn.textContent = t("btn_cancel");
+    }
   });
   $("btn-open-folder").addEventListener("click", async () => {
     if (lastDoneDir) {

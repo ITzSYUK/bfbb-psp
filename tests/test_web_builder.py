@@ -1,19 +1,41 @@
 """Unit & API integration tests for BFBB PSP Builder (tools/web_builder.py)."""
 from __future__ import annotations
 
+import errno
 import json
 from pathlib import Path
+import shutil
 import struct
 import tempfile
 import threading
+import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 import zipfile
 
-from tools import package_release, web_builder
+from tools import convert_fmv_psp, package_release, web_builder
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _worker_slow_for_cancel_test(job: dict) -> tuple[str, dict]:
+    """Top-level picklable worker that blocks for 20s to test immediate pool abort."""
+    time.sleep(20.0)
+    return str(job["rel"]), {"source_bytes": 4, "output_bytes": 4, "sha256": "0"}
+
+
+def _worker_disconnect_for_test(job: dict) -> tuple[str, dict]:
+    """Top-level picklable worker simulating USB drive removal mid-conversion."""
+    out_path = Path(job["out_path"])
+    rel = str(job["rel"])
+    if rel == "BOOT.HIP":
+        # Simulate sudden removal of destination directory/drive and I/O failure.
+        shutil.rmtree(out_path.parent, ignore_errors=True)
+        raise FileNotFoundError(errno.ENOENT, "The system cannot find the path specified", str(out_path))
+    time.sleep(20.0)
+    return rel, {"source_bytes": 4, "output_bytes": 4, "sha256": "0"}
 
 
 def _make_synthetic_iso9660(files: dict[str, bytes]) -> bytes:
@@ -147,8 +169,10 @@ class WebBuilderUnitTests(unittest.TestCase):
             kw = web_builder.build_archive_conv_kwargs(rel, base_kw=web_builder.BASE_PRODUCTION_CONV_KW)
             self.assertTrue(kw["merge_simp"], f"Expected PSB1 ON for {rel}")
             self.assertTrue(kw["decimate_heavy_skins"])
+            # Optimize world strips ON (guarded by texture+vertex opacity), but keep vanilla
+            # disabled LOD1s (patrick/mr_krabs/bubble_buddy/plankton @ 1000m) untouched.
             self.assertTrue(kw["optimize_world_strips"])
-            self.assertTrue(kw["fix_broken_lodt"])
+            self.assertFalse(kw["fix_broken_lodt"])
         for rel in psb1_excluded:
             kw = web_builder.build_archive_conv_kwargs(rel, base_kw=web_builder.BASE_PRODUCTION_CONV_KW)
             self.assertFalse(kw["merge_simp"], f"Expected PSB1 OFF for {rel}")
@@ -245,8 +269,26 @@ class WebBuilderUnitTests(unittest.TestCase):
             res = web_builder.inspect_iso(str(good_iso), root=tdir)
             self.assertTrue(res["valid"], res)
             self.assertEqual(res["serial"], "SLUS_206.80")
+            self.assertEqual(res["region_label"], "USA (NTSC)")
             self.assertEqual(res["archive_count"], len(web_builder.EXPECTED_ARCHIVES))
             self.assertEqual(res["fmv_count"], len(web_builder.EXPECTED_FMV_NAMES))
+            self.assertEqual(res["expected_fmvs"], 9)
+
+            # 1b. Valid synthetic Europe PAL SLES_519.68 ISO with all 114 archives & 7 .PSP FMVs
+            pal_files = {"SYSTEM.CNF": b"BOOT2 = cdrom0:\\SLES_519.68;1\r\nVMODE = PAL\r\n", "SB.INI": b"BOOT=HB00\r\n"}
+            for a in web_builder.EXPECTED_ARCHIVES:
+                pal_files[a] = b"HIPA"
+            for f in web_builder.EXPECTED_PAL_FMV_NAMES:
+                pal_files[f"FMV/{f}"] = b"PSP"
+            good_pal_iso = tdir / "good_pal.iso"
+            good_pal_iso.write_bytes(_make_synthetic_iso9660(pal_files))
+            res_good_pal = web_builder.inspect_iso(str(good_pal_iso), root=tdir)
+            self.assertTrue(res_good_pal["valid"], res_good_pal)
+            self.assertEqual(res_good_pal["serial"], "SLES_519.68")
+            self.assertEqual(res_good_pal["region_label"], "Europe (PAL)")
+            self.assertEqual(res_good_pal["archive_count"], len(web_builder.EXPECTED_ARCHIVES))
+            self.assertEqual(res_good_pal["fmv_count"], len(web_builder.EXPECTED_PAL_FMV_NAMES))
+            self.assertEqual(res_good_pal["expected_fmvs"], 7)
 
             # 2. GameCube ISO detection
             gc_hdr = bytearray(0x40)
@@ -451,6 +493,194 @@ class WebBuilderUnitTests(unittest.TestCase):
             with zipfile.ZipFile(out_zip, "r") as zf:
                 readme = zf.read("README.txt").decode("utf-8")
                 self.assertIn("Python and ffmpeg are bundled inside", readme)
+
+    def test_classify_io_error_disconnect_and_disk_full(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            live_dir = t / "out_ok"
+            live_dir.mkdir()
+            live_iso = t / "game.iso"
+            live_iso.write_bytes(b"ISO")
+            missing_dir = t / "out_gone"
+            missing_iso = t / "iso_gone.iso"
+
+            res_full = web_builder._classify_io_error(
+                OSError(errno.ENOSPC, "No space left on device"),
+                out_dir=live_dir,
+                iso_path=live_iso,
+            )
+            self.assertIsNotNone(res_full)
+            self.assertEqual(res_full[0], "disk_full")
+
+            res_out = web_builder._classify_io_error(
+                FileNotFoundError(errno.ENOENT, "No such file or directory"),
+                out_dir=missing_dir,
+                iso_path=live_iso,
+            )
+            self.assertIsNotNone(res_out)
+            self.assertEqual(res_out[0], "output_drive_disconnected")
+
+            res_iso = web_builder._classify_io_error(
+                FileNotFoundError(errno.ENOENT, "No such file or directory"),
+                out_dir=live_dir,
+                iso_path=missing_iso,
+            )
+            self.assertIsNotNone(res_iso)
+            self.assertEqual(res_iso[0], "iso_disconnected")
+
+    def test_extract_iso9660_fmvs_honors_cancel_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            iso = t / "fmv.iso"
+            iso.write_bytes(
+                _make_synthetic_iso9660(
+                    {"FMV/RWLOGO.PSS": b"A" * 4096, "FMV/SB.PSS": b"B" * 4096}
+                )
+            )
+            calls = 0
+
+            def _cancel_immediately():
+                nonlocal calls
+                calls += 1
+                raise RuntimeError("cancelled-test")
+
+            with self.assertRaisesRegex(RuntimeError, "cancelled-test"):
+                convert_fmv_psp._extract_iso9660_fmvs(
+                    iso, t / "out", cancel_check=_cancel_immediately
+                )
+            self.assertGreaterEqual(calls, 1)
+
+    def _make_full_synthetic_env(self, tmp_path: Path) -> tuple[Path, Path, Path]:
+        fake_root = tmp_path / "app"
+        prebuilt = fake_root / "prebuilt"
+        prebuilt.mkdir(parents=True)
+        (prebuilt / "EBOOT.PBP").write_bytes(b"\x00PBP-TEST")
+
+        files = {
+            "SYSTEM.CNF": b"BOOT2 = cdrom0:\\SLUS_206.80;1\r\n",
+            "SB.INI": b"BOOT=HB00\r\nShowMenuOnBoot=1\r\n",
+        }
+        for a in web_builder.EXPECTED_ARCHIVES:
+            files[a] = b"HIPA"
+        for f in web_builder.EXPECTED_FMV_NAMES:
+            files[f"FMV/{f}"] = b"PSS"
+        iso_path = tmp_path / "game.iso"
+        iso_path.write_bytes(_make_synthetic_iso9660(files))
+
+        out_dir = tmp_path / "out_psp"
+        return fake_root, iso_path, out_dir
+
+    def test_output_disconnect_aborts_pool_immediately(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_root, iso_path, out_dir = self._make_full_synthetic_env(Path(tmp))
+            mgr = web_builder.BuildManager(root=fake_root)
+            subset = ", ".join(web_builder.EXPECTED_ARCHIVES[:10])
+            t0 = time.monotonic()
+            with mock.patch.object(
+                web_builder, "_convert_archive_worker", _worker_disconnect_for_test
+            ):
+                mgr.start(
+                    {
+                        "iso_path": str(iso_path),
+                        "output_dir": str(out_dir),
+                        "include_fmv": False,
+                        "dev_mode": True,
+                        "dev_options": {"custom_archives": subset},
+                    }
+                )
+                deadline = time.monotonic() + 10.0
+                while time.monotonic() < deadline:
+                    st = mgr.snapshot()
+                    if not st["running"]:
+                        break
+                    time.sleep(0.05)
+            elapsed = time.monotonic() - t0
+            st = mgr.snapshot()
+            self.assertFalse(st["running"], st)
+            self.assertEqual(st["status"], "error", st)
+            self.assertEqual(st["error_code"], "output_drive_disconnected", st)
+            # Must abort immediately rather than waiting 20s per remaining worker task.
+            self.assertLess(elapsed, 8.0, f"Pool took too long to abort on disconnect: {elapsed:.2f}s")
+
+    def test_cancel_aborts_active_pool_immediately(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_root, iso_path, out_dir = self._make_full_synthetic_env(Path(tmp))
+            mgr = web_builder.BuildManager(root=fake_root)
+            subset = ", ".join(web_builder.EXPECTED_ARCHIVES[:10])
+            with mock.patch.object(
+                web_builder, "_convert_archive_worker", _worker_slow_for_cancel_test
+            ):
+                mgr.start(
+                    {
+                        "iso_path": str(iso_path),
+                        "output_dir": str(out_dir),
+                        "include_fmv": False,
+                        "dev_mode": True,
+                        "dev_options": {"custom_archives": subset},
+                    }
+                )
+                # Wait until the worker pool is running.
+                wait_start = time.monotonic() + 5.0
+                while time.monotonic() < wait_start:
+                    st = mgr.snapshot()
+                    if st["stage"] == "convert":
+                        break
+                    time.sleep(0.05)
+                time.sleep(0.3)
+                t_cancel = time.monotonic()
+                self.assertTrue(mgr.cancel())
+                deadline = time.monotonic() + 10.0
+                while time.monotonic() < deadline:
+                    st = mgr.snapshot()
+                    if not st["running"]:
+                        break
+                    time.sleep(0.05)
+                cancel_elapsed = time.monotonic() - t_cancel
+            st = mgr.snapshot()
+            self.assertFalse(st["running"], st)
+            self.assertFalse(st["cancelling"], st)
+            self.assertEqual(st["status"], "cancelled", st)
+            self.assertEqual(st["stage"], "cancelled", st)
+            self.assertIsNone(st["error"], st)
+            self.assertLess(cancel_elapsed, 6.0, f"Cancel took too long: {cancel_elapsed:.2f}s")
+
+    def test_output_disconnect_detected_while_workers_busy(self):
+        """Even if workers are still busy on CPU, losing output_dir stops the pool within ~1-2s."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_root, iso_path, out_dir = self._make_full_synthetic_env(Path(tmp))
+            mgr = web_builder.BuildManager(root=fake_root)
+            subset = ", ".join(web_builder.EXPECTED_ARCHIVES[:10])
+            with mock.patch.object(
+                web_builder, "_convert_archive_worker", _worker_slow_for_cancel_test
+            ):
+                mgr.start(
+                    {
+                        "iso_path": str(iso_path),
+                        "output_dir": str(out_dir),
+                        "include_fmv": False,
+                        "dev_mode": True,
+                        "dev_options": {"custom_archives": subset},
+                    }
+                )
+                wait_start = time.monotonic() + 5.0
+                while time.monotonic() < wait_start:
+                    if mgr.snapshot()["stage"] == "convert":
+                        break
+                    time.sleep(0.05)
+                # Simulate USB drive disappearing while all workers are busy converting on CPU.
+                shutil.rmtree(out_dir, ignore_errors=True)
+                t_drop = time.monotonic()
+                deadline = time.monotonic() + 10.0
+                while time.monotonic() < deadline:
+                    if not mgr.snapshot()["running"]:
+                        break
+                    time.sleep(0.05)
+                drop_elapsed = time.monotonic() - t_drop
+            st = mgr.snapshot()
+            self.assertFalse(st["running"], st)
+            self.assertEqual(st["status"], "error", st)
+            self.assertEqual(st["error_code"], "output_drive_disconnected", st)
+            self.assertLess(drop_elapsed, 5.0, f"Disconnect detection took too long: {drop_elapsed:.2f}s")
 
 
 if __name__ == "__main__":
