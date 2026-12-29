@@ -106,6 +106,21 @@ class Bb04WorldStripAndLodtTests(unittest.TestCase):
         )
         self.assertEqual(chunk_alpha_base, chunk_alpha_opt)
 
+        # Opaque vertex alpha (255) on a material excluded from opaque_mats (transparent texture)
+        # must also NOT reorder triangles.
+        chunk_tex_alpha = g._build_psp_gu_geom_chunk(
+            verts, uvs, opaque_cols, nrms, [(0, scrambled)], 0x1003FFFF,
+            indexed=True, offline_strips=True, optimize_world_strips=True,
+            opaque_mats=set(),
+            world_grid=True, static_24b=True,
+        )
+        chunk_tex_base = g._build_psp_gu_geom_chunk(
+            verts, uvs, opaque_cols, nrms, [(0, scrambled)], 0x1003FFFF,
+            indexed=True, offline_strips=True, optimize_world_strips=False,
+            world_grid=True, static_24b=True,
+        )
+        self.assertEqual(chunk_tex_base, chunk_tex_alpha)
+
     def test_fix_broken_lodt_repairs_only_out_of_range_lod0(self):
         # Build a minimal valid HIP with one LODT asset containing 1 broken + 1 valid entry.
         lodt_payload = bytearray()
@@ -138,6 +153,19 @@ class Bb04WorldStripAndLodtTests(unittest.TestCase):
                     valid_seen = True
         self.assertTrue(fixed_seen)
         self.assertTrue(valid_seen)
+
+    def test_bubble_buddy_lod_inherits_render_callback(self):
+        import build_port as bp
+
+        vil_src = ROOT / "external/bfbb-zcanann/src/SB/Game/zNPCTypeVillager.cpp"
+        if not vil_src.is_file():
+            self.skipTest("bfbb-zcanann submodule not present")
+        raw = vil_src.read_text(encoding="utf-8", errors="replace")
+        patched = bp.normalize_source_text("src/SB/Game/zNPCTypeVillager.cpp", raw)
+        self.assertIn("this->model->Data->renderCallBack != NPC_BubBud_RenderCB", patched)
+        self.assertIn("this->model->Data->renderCallBack = NPC_BubBud_RenderCB;", patched)
+        # Idempotent re-normalization
+        self.assertEqual(patched, bp.normalize_source_text("src/SB/Game/zNPCTypeVillager.cpp", patched))
 
 
 if __name__ == "__main__":

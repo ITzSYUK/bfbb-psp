@@ -613,6 +613,7 @@ def convert_hip_bytes(
     converted_payloads: dict[int, bytes] = {}
     csn_headers: dict[int, bytes] = {}
     ctoc_aids: list[int] = []
+    pending_jsp_aids: list[int] = []
     jsp_clump_aids: list[int] = []
     jsp_info_aid: int | None = None
     sram_assets: set[int] = set()
@@ -698,20 +699,7 @@ def convert_hip_bytes(
                 converted_payloads[aid] = b""
         elif atype == "JSP ":
             if raw:
-                new_blob, gs = ps2_geometry.convert_ps2_jsp_to_psp(
-                    raw, indexed=use_indexed_jsp, offline_strips=use_offline_strips,
-                    optimize_world_strips=optimize_world_strips,
-                    compact_verts=compact_verts, static_24b=static_24b,
-                    clean_jsp_degen=clean_jsp_degen,
-                )
-                if gs.get("jspinfo"):
-                    geom_stats["jspinfo"] += 1
-                    jsp_info_aid = aid
-                else:
-                    for k in ps2_geometry.GEOMETRY_STATS:
-                        geom_stats[k] += gs[k]
-                    jsp_clump_aids.append(aid)
-                converted_payloads[aid] = new_blob
+                pending_jsp_aids.append(aid)
             else:
                 converted_payloads[aid] = b""
         elif atype == "CSN ":
@@ -755,30 +743,52 @@ def convert_hip_bytes(
             # Already native little-endian MIPS (SIMP/PLAT/TRIG/PLYR/VIL/DYNA/ATBL/ANIM/TEXT/...)
             converted_payloads[aid] = raw
 
-    # Optional spatial regrouping / merging of opaque JSP atomics
-    # (skip HB02 to keep PspRoomCull per-room granularity; skip HB03 in regroup_jsp to preserve window portals).
     aname_upper = (archive_name or "").upper()
     scene_tag = Path(aname_upper).stem[:4] if aname_upper else ""
     allow_merge = merge_jsp and ("HB02" not in aname_upper)
     allow_regroup = regroup_jsp and ("HB02" not in aname_upper) and ("HB03" not in aname_upper)
+    scene_opaque_tex_names: set[str] | None = None
+    if pending_jsp_aids and (optimize_world_strips or allow_regroup or allow_merge or (regroup_jsp and "HB03" in aname_upper)):
+        scene_opaque_tex_names = set(boot_opaque_tex_names or ())
+        for aid in parsed["asset_order"]:
+            a = parsed["assets"][aid]
+            if a["type"] != "RWTX":
+                continue
+            blob = converted_payloads.get(aid, b"")
+            if not blob:
+                continue
+            try:
+                meta = ps2_texture.inspect_psp_rwtx(blob)
+            except Exception:
+                continue
+            if ps2_texture.psp_rwtx_is_opaque(blob, meta):
+                scene_opaque_tex_names.add(meta["name"].lower())
+
+    for aid in pending_jsp_aids:
+        raw = parsed["assets"][aid]["payload"]
+        new_blob, gs = ps2_geometry.convert_ps2_jsp_to_psp(
+            raw,
+            indexed=use_indexed_jsp,
+            offline_strips=use_offline_strips,
+            optimize_world_strips=optimize_world_strips,
+            opaque_tex_names=scene_opaque_tex_names if optimize_world_strips else None,
+            compact_verts=compact_verts,
+            static_24b=static_24b,
+            clean_jsp_degen=clean_jsp_degen,
+        )
+        if gs.get("jspinfo"):
+            geom_stats["jspinfo"] += 1
+            jsp_info_aid = aid
+        else:
+            for k in ps2_geometry.GEOMETRY_STATS:
+                geom_stats[k] += gs[k]
+            jsp_clump_aids.append(aid)
+        converted_payloads[aid] = new_blob
+
+    # Optional spatial regrouping / merging of opaque JSP atomics
+    # (skip HB02 to keep PspRoomCull per-room granularity; skip HB03 in regroup_jsp to preserve window portals).
     active_jsp_spheres: dict[int, tuple[float, float, float, float]] = {}
     if jsp_clump_aids and jsp_info_aid is not None:
-        scene_opaque_tex_names: set[str] | None = None
-        if allow_regroup or allow_merge or (regroup_jsp and "HB03" in aname_upper):
-            scene_opaque_tex_names = set(boot_opaque_tex_names or ())
-            for aid in parsed["asset_order"]:
-                a = parsed["assets"][aid]
-                if a["type"] != "RWTX":
-                    continue
-                blob = converted_payloads.get(aid, b"")
-                if not blob:
-                    continue
-                try:
-                    meta = ps2_texture.inspect_psp_rwtx(blob)
-                except Exception:
-                    continue
-                if ps2_texture.psp_rwtx_is_opaque(blob, meta):
-                    scene_opaque_tex_names.add(meta["name"].lower())
         if allow_regroup:
             merged_blobs, mstats, active_jsp_spheres = ps2_geometry.regroup_jsp_clumps(
                 [converted_payloads[aid] for aid in jsp_clump_aids],
@@ -1071,7 +1081,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--production-profile",
         action="store_true",
-        help="Apply full PSP-3000 hardware-verified profile (--offline-all --phase4-compact --decimate-heavy-skins --optimize-world-strips --fix-broken-lodt + per-scene PSB1/PSK1v3/JSP-merge winners)",
+        help="Apply full PSP-3000 hardware-verified profile (--offline-all --phase4-compact --decimate-heavy-skins --optimize-world-strips + per-scene PSB1/PSK1v3/JSP-merge winners)",
     )
     parser.add_argument("--boot-scene", default=None, help="Override BOOT= in SB.INI (default: HB00 for menu/stage5 with HB00, else HB02)")
     parser.add_argument("--show-menu", type=int, choices=(0, 1), default=0, help="Override ShowMenuOnBoot in SB.INI (default: 0)")
@@ -1082,7 +1092,6 @@ def main(argv: list[str] | None = None) -> int:
         args.phase4_compact = True
         args.decimate_heavy_skins = True
         args.optimize_world_strips = True
-        args.fix_broken_lodt = True
     if args.offline_all:
         args.offline_world_strips = True
         args.offline_mips = True
@@ -1174,7 +1183,7 @@ def main(argv: list[str] | None = None) -> int:
         boot_anim_ids: set[int] = set()
         boot_opaque_tex_names: set[str] = set()
         boot_pipe_flags: dict[int, int] = {}
-        need_simp_ctx = args.merge_simp or (
+        need_simp_ctx = args.merge_simp or args.optimize_world_strips or (
             args.production_profile
             and any(a.replace("\\", "/").lstrip("/").upper() in PRODUCTION_MERGE_SIMP_ARCHIVES for a in args.archives)
         )

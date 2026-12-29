@@ -1311,6 +1311,7 @@ def _build_psp_gu_geom_chunk_from_packed(
     indexed: bool = False,
     offline_strips: bool = False,
     optimize_world_strips: bool = False,
+    opaque_mats: set[int] | None = None,
     merged_sphere: tuple[float, float, float, float] | None = None,
     compact: bool = False,
     world_grid: bool = False,
@@ -1570,8 +1571,9 @@ def _build_psp_gu_geom_chunk_from_packed(
             offs, elems = build_ordered_strip_mesh(indices)
             best_offs = offs if (0 < len(elems) < v_cnt and (len(elems) & 1) == 0) else None
             best_elems = elems if best_offs is not None else None
-            if optimize_world_strips and world_grid:
-                # Reorder only opaque meshes (all vertex alpha == 255) so transparent draw order stays untouched.
+            if optimize_world_strips and world_grid and (opaque_mats is None or mat_idx in opaque_mats):
+                # Reorder only opaque meshes (all vertex alpha == 255 and opaque material/texture)
+                # so transparent draw order stays untouched.
                 all_opaque = all(vb[11] == 255 for vb in unique)
                 if all_opaque:
                     opt_indices, opt_offs, opt_elems = build_optimized_world_strip_mesh(indices)
@@ -1627,6 +1629,7 @@ def _build_psp_gu_geom_chunk(
     indexed: bool = False,
     offline_strips: bool = False,
     optimize_world_strips: bool = False,
+    opaque_mats: set[int] | None = None,
     compact: bool = False,
     world_grid: bool = False,
     static_24b: bool = False,
@@ -1673,6 +1676,7 @@ def _build_psp_gu_geom_chunk(
         indexed=indexed,
         offline_strips=offline_strips,
         optimize_world_strips=optimize_world_strips,
+        opaque_mats=opaque_mats,
         compact=compact,
         world_grid=world_grid,
         static_24b=static_24b,
@@ -2612,6 +2616,7 @@ def _convert_geometry_chunk(
     indexed: bool = False,
     offline_strips: bool = False,
     optimize_world_strips: bool = False,
+    opaque_tex_names: set[str] | None = None,
     offline_skins: bool = False,
     offline_skins_w8: bool = False,
     compact_skins_v4: bool = False,
@@ -2635,7 +2640,21 @@ def _convert_geometry_chunk(
     mat_sec = single(gp, 0x08)
     ext_sec = single(gp, 0x03)
     ver = geom_sec.version
-    mat_tex_names = _extract_material_tex_names(data, mat_sec) if (compact_modl_v6 and not world_grid) else []
+    need_world_opaque_mats = optimize_world_strips and world_grid and opaque_tex_names is not None
+    mat_tex_names = (
+        _extract_material_tex_names(data, mat_sec)
+        if ((compact_modl_v6 and not world_grid) or need_world_opaque_mats)
+        else []
+    )
+    world_opaque_mats: set[int] | None = None
+    if need_world_opaque_mats:
+        mat_alphas_opt = _extract_material_alphas(data, mat_sec)
+        world_opaque_mats = {
+            mi
+            for mi, tn in enumerate(mat_tex_names)
+            if (mi >= len(mat_alphas_opt) or mat_alphas_opt[mi] == 255)
+            and not _jsp_texture_unsafe_for_merge(tn, opaque_tex_names)
+        }
     skip_v6_for_geom = (
         ("disco" in asset_name.lower())
         or any(tn.lower() == "sign_gl" or "disco" in tn.lower() for tn in mat_tex_names)
@@ -2856,6 +2875,7 @@ def _convert_geometry_chunk(
                 indexed=(indexed or use_compact) and not is_skinned and not use_v6,
                 offline_strips=offline_strips and not is_skinned and not use_v6,
                 optimize_world_strips=optimize_world_strips and world_grid and not is_skinned and not use_v6,
+                opaque_mats=world_opaque_mats,
                 compact=use_compact,
                 world_grid=world_grid,
                 static_24b=use_v24,
@@ -3008,6 +3028,7 @@ def _convert_geometry_chunk(
             indexed=(indexed or use_compact) and not is_skinned and not use_v6,
             offline_strips=offline_strips and not is_skinned and not use_v6,
             optimize_world_strips=optimize_world_strips and world_grid and not is_skinned and not use_v6,
+            opaque_mats=world_opaque_mats,
             compact=use_compact,
             world_grid=world_grid,
             static_24b=use_v24,
@@ -3040,6 +3061,7 @@ def convert_ps2_clump_to_psp(
     indexed: bool = False,
     offline_strips: bool = False,
     optimize_world_strips: bool = False,
+    opaque_tex_names: set[str] | None = None,
     offline_skins: bool = False,
     offline_skins_w8: bool = False,
     compact_skins_v4: bool = False,
@@ -3077,6 +3099,7 @@ def convert_ps2_clump_to_psp(
                             indexed=indexed,
                             offline_strips=offline_strips,
                             optimize_world_strips=optimize_world_strips,
+                            opaque_tex_names=opaque_tex_names,
                             offline_skins=offline_skins,
                             offline_skins_w8=offline_skins_w8,
                             compact_skins_v4=compact_skins_v4,
@@ -3108,6 +3131,7 @@ def convert_ps2_jsp_to_psp(
     indexed: bool = False,
     offline_strips: bool = False,
     optimize_world_strips: bool = False,
+    opaque_tex_names: set[str] | None = None,
     compact_verts: bool = False,
     static_24b: bool = False,
     clean_jsp_degen: bool = False,
@@ -3120,6 +3144,7 @@ def convert_ps2_jsp_to_psp(
         return convert_ps2_clump_to_psp(
             blob, indexed=indexed, offline_strips=offline_strips,
             optimize_world_strips=optimize_world_strips,
+            opaque_tex_names=opaque_tex_names,
             compact_verts=compact_verts, static_24b=static_24b,
             clean_degen=clean_jsp_degen, world_grid=True,
         )
