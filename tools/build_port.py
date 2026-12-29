@@ -720,6 +720,12 @@ def normalize_source_text(rel_posix: str, txt: str) -> str:
             new_bb_extra = (
                 "    if (xEntIsVisible(this) && !(this->model->Flags & 0x400) && !iModelCull(this->model->Data, this->model->Mat))\n"
                 "    {\n"
+                "        // Ensure LOD atomics (e.g. bubble_buddy_bind_LOD1 activated by --fix-broken-lodt)\n"
+                "        // inherit NPC_BubBud_RenderCB instead of rendering opaque via AtomicDefaultRenderCallBack.\n"
+                "        if (this->model->Data != NULL && this->model->Data->renderCallBack != NPC_BubBud_RenderCB)\n"
+                "        {\n"
+                "            this->model->Data->renderCallBack = NPC_BubBud_RenderCB;\n"
+                "        }\n"
                 "        RwCullMode old_cull_mode;\n"
             )
             old_bb_cb = (
@@ -817,6 +823,175 @@ def normalize_source_text(rel_posix: str, txt: str) -> str:
             if txt_lf.count(old_zdsp_sig) != 1 or txt_lf.count(old_zdsp_music) != 1:
                 raise ValueError("Expected ZDSP_elcb_event eEventPlayMusic anchors")
             txt = txt_lf.replace(old_zdsp_sig, new_zdsp_sig, 1).replace(old_zdsp_music, new_zdsp_music, 1)
+    elif rel_posix == "src/SB/Core/x/xSFX.cpp":
+        # Vanilla bfbb-zcanann bug (e.g. RB01 UI_TIMER_TICK_SFX shared by two timed
+        # challenges with looping xylo_1_loop): xSFXPlay overwrites t->sndID without
+        # stopping the active voice, stranding an unstoppable looping handle; xSFXReset
+        # likewise leaves a running voice behind.
+        txt_lf = txt.replace("\r\n", "\n")
+        if "psp_xsfx_stop_active_before_play" not in txt_lf:
+            old_sfx_reset = (
+                "void xSFXReset(xSFX* sfx)\n"
+                "{\n"
+                "    xBaseReset(sfx, sfx->asset);\n"
+                "}"
+            )
+            new_sfx_reset = (
+                "void xSFXReset(xSFX* sfx)\n"
+                "{\n"
+                "    if (sfx->sndID != 0 && !(sfx->asset->flagsSFX & 0x200))\n"
+                "    {\n"
+                "        xSFXStop(sfx);\n"
+                "        sfx->asset->flagsSFX &= (U16)~0x1000;\n"
+                "    }\n"
+                "    xBaseReset(sfx, sfx->asset);\n"
+                "}"
+            )
+            old_sfx_play = (
+                "static void xSFXPlay(xSFX* t)\n"
+                "{\n"
+                "    st_PKR_ASSET_TOCINFO ainfo;\n"
+                "    U32 converted_flags = xSFXConvertFlags(t->asset->flagsSFX);"
+            )
+            new_sfx_play = (
+                "static void xSFXPlay(xSFX* t)\n"
+                "{\n"
+                "    // psp_xsfx_stop_active_before_play: prevent orphaned looping voices\n"
+                "    if (t->sndID != 0)\n"
+                "    {\n"
+                "        if (xSndIDIsPlaying(t->sndID))\n"
+                "        {\n"
+                "            xSFXStop(t);\n"
+                "        }\n"
+                "        else\n"
+                "        {\n"
+                "            t->sndID = 0;\n"
+                "        }\n"
+                "    }\n"
+                "    st_PKR_ASSET_TOCINFO ainfo;\n"
+                "    U32 converted_flags = xSFXConvertFlags(t->asset->flagsSFX);"
+            )
+            if txt_lf.count(old_sfx_reset) != 1 or txt_lf.count(old_sfx_play) != 1:
+                raise ValueError("Expected xSFXReset/xSFXPlay anchors in xSFX.cpp")
+            txt = txt_lf.replace(old_sfx_reset, new_sfx_reset, 1).replace(old_sfx_play, new_sfx_play, 1)
+    elif rel_posix == "src/SB/Game/zMusic.cpp":
+        # Vanilla bfbb-zcanann bug (e.g. JF02/JF04 slide music after respawn or revisiting):
+        # 1) zMusicInit/zMusicKill never clear sMusicLastEnum/sMusicQueueData/sMusicTimer,
+        #    leaving stale enum 15 so subsequent eEventPlayMusic(15) triggers are dropped.
+        # 2) zMusicReset/zGameSetup queue default situation 0 in sMusicQueueData[0], causing
+        #    same-frame eEventPlayMusic triggers (slide/ambush) to be rejected while
+        #    sMusicQueueData[0] != NULL or sMusicLastEnum[0] == reqEnum.
+        txt_lf = txt.replace("\r\n", "\n")
+        if "psp_zmusic_override_default_queue" not in txt_lf:
+            old_m_decl = "static S32 sMusicLastEnum[TRACK_COUNT] = { 0.0f, 0.0f };"
+            new_m_decl = "static S32 sMusicLastEnum[TRACK_COUNT] = { -1, -1 };"
+            old_m_init = (
+                "    for (int i = 0; i < sizeof(sMusicTrack) / sizeof(sMusicTrack[0]); i++)\n"
+                "    {\n"
+                "        sMusicTrack[i].snd_id = 0;\n"
+                "        sMusicTrack[i].loop = 0;\n"
+                "        sMusicTrack[i].situation = 0;\n"
+                "    }"
+            )
+            new_m_init = (
+                "    for (int i = 0; i < sizeof(sMusicTrack) / sizeof(sMusicTrack[0]); i++)\n"
+                "    {\n"
+                "        sMusicTrack[i].snd_id = 0;\n"
+                "        sMusicTrack[i].loop = 0;\n"
+                "        sMusicTrack[i].situation = 0;\n"
+                "        sMusicLastEnum[i] = -1;\n"
+                "        sMusicQueueData[i] = NULL;\n"
+                "        sMusicTimer[i] = 0.0f;\n"
+                "    }"
+            )
+            old_m_case7 = (
+                "    case 7:\n"
+                "        snd_enum = sMusicLastEnum[0];\n"
+                "        break;"
+            )
+            new_m_case7 = (
+                "    case 7:\n"
+                "        snd_enum = (sMusicLastEnum[0] >= 0) ? sMusicLastEnum[0] : getCurrLevelMusicEnum();\n"
+                "        break;"
+            )
+            old_m_notify = (
+                "    if ((S32)toParam[0] != sMusicLastEnum[s->track] && sMusicQueueData[s->track] == NULL &&\n"
+                "        (s->countMax == 0 || s->count < s->countMax) && !(s->delay > s->elapsedTime))\n"
+                "    {\n"
+                "        sMusicTimer[s->track] = s->punchDelay;\n"
+                "        sMusicQueueData[s->track] = s;\n"
+                "        sMusicQueueData[s->track]->game_state = (gGameMode == eGameMode_Game);\n"
+                "        sMusicQueueData[s->track]->music_enum = toParam[0];\n"
+                "    }"
+            )
+            new_m_notify = (
+                "    // psp_zmusic_override_default_queue: allow explicit eEventPlayMusic triggers\n"
+                "    // to override pending default level music (situation 0) or restart silent tracks.\n"
+                "    const S32 reqEnum = (S32)toParam[0];\n"
+                "    const bool trackPlaying =\n"
+                "        sMusicTrack[s->track].snd_id != 0 && xSndIDIsPlaying(sMusicTrack[s->track].snd_id);\n"
+                "    const bool overridesDefault =\n"
+                "        sMusicQueueData[s->track] != NULL && sMusicQueueData[s->track]->situation == 0;\n"
+                "    const bool queueReady = (sMusicQueueData[s->track] == NULL) || overridesDefault;\n"
+                "    const bool enumChanged = (reqEnum != sMusicLastEnum[s->track]) || !trackPlaying || overridesDefault;\n"
+                "\n"
+                "    if (enumChanged && queueReady &&\n"
+                "        (s->countMax == 0 || s->count < s->countMax) && !(s->delay > s->elapsedTime))\n"
+                "    {\n"
+                "        if (reqEnum == sMusicLastEnum[s->track] && trackPlaying && overridesDefault)\n"
+                "        {\n"
+                "            sMusicQueueData[s->track] = NULL;\n"
+                "            sMusicTimer[s->track] = 0.0f;\n"
+                "        }\n"
+                "        else\n"
+                "        {\n"
+                "            sMusicTimer[s->track] = s->punchDelay;\n"
+                "            sMusicQueueData[s->track] = s;\n"
+                "            sMusicQueueData[s->track]->game_state = (gGameMode == eGameMode_Game);\n"
+                "            sMusicQueueData[s->track]->music_enum = toParam[0];\n"
+                "        }\n"
+                "    }"
+            )
+            old_m_kill = (
+                "    for (S32 i = 0; i < 2; i++)\n"
+                "    {\n"
+                "        zMusicTrackInfo* track = &sMusicTrack[i];\n"
+                "        if (track->snd_id != 0)\n"
+                "        {\n"
+                "            xSndStop(track->snd_id);\n"
+                "            track->snd_id = 0;\n"
+                "            track->loop = 0;\n"
+                "            track->situation = NULL;\n"
+                "        }\n"
+                "    }"
+            )
+            new_m_kill = (
+                "    for (S32 i = 0; i < 2; i++)\n"
+                "    {\n"
+                "        zMusicTrackInfo* track = &sMusicTrack[i];\n"
+                "        if (track->snd_id != 0)\n"
+                "        {\n"
+                "            xSndStop(track->snd_id);\n"
+                "            track->snd_id = 0;\n"
+                "            track->loop = 0;\n"
+                "            track->situation = NULL;\n"
+                "        }\n"
+                "        sMusicLastEnum[i] = -1;\n"
+                "        sMusicQueueData[i] = NULL;\n"
+                "        sMusicTimer[i] = 0.0f;\n"
+                "    }"
+            )
+            if (txt_lf.count(old_m_decl) != 1 or txt_lf.count(old_m_init) != 1 or
+                    txt_lf.count(old_m_case7) != 1 or txt_lf.count(old_m_notify) != 1 or
+                    txt_lf.count(old_m_kill) != 1):
+                raise ValueError("Expected zMusicInit/zMusicDo/zMusicNotifyEvent/zMusicKill anchors in zMusic.cpp")
+            txt = (
+                txt_lf.replace(old_m_decl, new_m_decl, 1)
+                .replace(old_m_init, new_m_init, 1)
+                .replace(old_m_case7, new_m_case7, 1)
+                .replace(old_m_notify, new_m_notify, 1)
+                .replace(old_m_kill, new_m_kill, 1)
+            )
     elif rel_posix == "src/SB/Game/zNPCGoalVillager.cpp":
         # Mirror BilinearLerp[0] into active transition Blend slot so jaw keeps animating during anim transitions.
         txt = txt.replace(
@@ -5002,14 +5177,17 @@ def normalize_source_text(rel_posix: str, txt: str) -> str:
         txt = txt_lf
     elif rel_posix == "src/SB/Core/x/xShadowSimple.cpp":
         # Platforms use root-space collision geometry even when their visible
-        # model is animated. The shadow cache stores hits in that same space.
+        # model is animated, except when the collision proxy has inside-out
+        # winding (e.g. KF01-KF05 kelp_leaf_bouncer_coll), where
+        # psp_shadow_receiver_model falls back to ent->model.
         original = "    m = ent->model;\n\n    if (iModelNumBones(m->Data) > 1)"
         receiver = (
             "    m = ent->model;\n"
             "    const bool platform = ent->baseType == eBaseTypePlatform;\n"
-            "    if (platform && ent->collModel && ent->collModel->Mat == m->Mat)\n"
+            "    if (platform)\n"
             "    {\n"
-            "        m = ent->collModel;\n"
+            "        xModelInstance* rm = psp_shadow_receiver_model(ent, NULL);\n"
+            "        if (rm) m = rm;\n"
             "    }\n\n"
             "    if (!platform && iModelNumBones(m->Data) > 1)"
         )

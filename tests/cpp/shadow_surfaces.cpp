@@ -289,5 +289,70 @@ int main()
   psp_shadow_surface_render();
  }
 
+ // Inside-out collision proxy (KF01-KF05 kelp_leaf_bouncer_coll: negative signed volume,
+ // upward-facing bottom cap at Y=0.166 below downward-facing top at Y=0.65) must be skipped
+ // in favor of ent->model even when ent->model is multi-bone skinned.
+ {
+  RwV3d box_v[8]={
+   {-1,0.166f,-1}, {1,0.166f,-1}, {1,0.166f,1}, {-1,0.166f,1},
+   {-1,0.650f,-1}, {1,0.650f,-1}, {1,0.650f,1}, {-1,0.650f,1}
+  };
+  // Inside-out box: bottom (0..3) faces +Y, top (4..7) faces -Y, sides face inward.
+  RpTriangle inv_t[12]={
+   {{0,3,2},0}, {{0,2,1},0},
+   {{4,5,6},0}, {{4,6,7},0},
+   {{0,1,5},0}, {{0,5,4},0},
+   {{1,2,6},0}, {{1,6,5},0},
+   {{2,3,7},0}, {{2,7,6},0},
+   {{3,0,4},0}, {{3,4,7},0}
+  };
+  // Outward-facing box: bottom faces -Y, top faces +Y, sides face outward.
+  RpTriangle ok_t[12]={
+   {{0,2,3},0}, {{0,1,2},0},
+   {{4,6,5},0}, {{4,7,6},0},
+   {{0,5,1},0}, {{0,4,5},0},
+   {{1,6,2},0}, {{1,5,6},0},
+   {{2,7,3},0}, {{2,6,7},0},
+   {{3,4,0},0}, {{3,7,4},0}
+  };
+  RpMorphTarget mt={box_v};
+  RpGeometry inv_geom={inv_t,12,8,&mt};
+  RpGeometry ok_geom={ok_t,12,8,&mt};
+  RpAtomic vis_atomic={0,&ok_geom};
+  RpAtomic inv_coll_atomic={0,&inv_geom};
+  RpAtomic ok_coll_atomic={0,&ok_geom};
+  Matrix leaf_mat={{1,0,0},{0,1,0},{0,0,1},{0,0,0}};
+  xModelInstance vis_m={&vis_atomic,&leaf_mat};
+  xModelInstance inv_coll_m={&inv_coll_atomic,&leaf_mat};
+  xModelInstance ok_coll_m={&ok_coll_atomic,&leaf_mat};
+  xEnt bad_leaf={&vis_m,&inv_coll_m,0};
+  xEnt ok_plat={&vis_m,&ok_coll_m,0};
+  bool allow_skinned=false;
+  assert(psp_shadow_receiver_model(&bad_leaf,&allow_skinned)==&vis_m);
+  assert(allow_skinned);
+  assert(psp_shadow_receiver_model(&ok_plat,&allow_skinned)==&ok_coll_m);
+  assert(!allow_skinned);
+
+  // Even when vis_m is multi-bone (test_model_bones=7), surface projection must
+  // query vis_atomic directly rather than falling back to flat quad or inv_coll_atomic.
+  test_model_bones=7;
+  model_count=1;
+  model_tri[0].flags=12;
+  model_tri[0].p[0].x=-1;model_tri[0].p[0].y=0.60f;model_tri[0].p[0].z=-1;
+  model_tri[0].p[1].x=-1;model_tri[0].p[1].y=0.60f;model_tri[0].p[1].z= 1;
+  model_tri[0].p[2].x= 1;model_tri[0].p[2].y=0.60f;model_tri[0].p[2].z=-1;
+  world_count=0;
+  mat.pos.x=0;mat.pos.y=2.0f;mat.pos.z=0;
+  xShadowSimpleCache leaf_c={};quad(leaf_c,0.60f);leaf_c.castOnEnt=&bad_leaf;
+  xEnt pl_ent={&model,0,eBaseTypePlayer};
+  last_queried_atomic=0;
+  ++scene.sceneID;
+  psp_shadow_surface_begin_frame();psp_shadow_surface_add(&leaf_c,&pl_ent);
+  assert(last_queried_atomic==&vis_atomic);
+  assert(patch_for(&leaf_c)->local_count==1u);
+  psp_shadow_surface_render();
+  test_model_bones=0;
+ }
+
  puts("surfaces passed");
 }

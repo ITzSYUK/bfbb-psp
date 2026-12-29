@@ -4,6 +4,7 @@
 #include <rwcore.h>
 struct xVec3;
 struct xEnt;
+struct xModelInstance;
 struct xShadowCache;
 struct xShadowSimpleCache;
 
@@ -16,6 +17,7 @@ void psp_shadow_cache_reserved(xShadowCache* cache);
 float psp_shadow_fade(xShadowSimpleCache* cache, xEnt* ent);
 bool psp_shadow_refresh_simple(xShadowSimpleCache* cache, xEnt* ent, bool outside);
 void psp_shadow_sync_receiver(xShadowSimpleCache* cache);
+xModelInstance* psp_shadow_receiver_model(xEnt* ent, bool* out_allow_skinned = NULL);
 void psp_shadow_surface_reset();
 void psp_shadow_surface_begin_frame();
 void psp_shadow_surface_add(xShadowSimpleCache* cache, xEnt* ent);

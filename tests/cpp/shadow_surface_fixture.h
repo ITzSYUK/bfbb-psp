@@ -9,11 +9,15 @@ struct PspShadowSurfaceFrame { unsigned gather_us, clip_us, bounds_rejects; };
 static uint64_t platform_time_us() { static uint64_t counter; return ++counter; }
 typedef unsigned U32;typedef unsigned char U8;typedef float F32;
 struct xVec3 { float x,y,z; };
+typedef xVec3 RwV3d;
 struct Matrix { xVec3 right,up,at,pos; };
 typedef Matrix xMat4x3;typedef Matrix xMat3x3;typedef Matrix RwMatrix;
-struct RpAtomic { Matrix* mat; };
-struct Model { RpAtomic* Data; Matrix* Mat; };
-typedef Model xModelInstance;
+struct RpTriangle { unsigned short vertIndex[3]; unsigned short matIndex; };
+struct RpMorphTarget { RwV3d* verts; };
+struct RpGeometry { RpTriangle* triangles; int numTriangles; int numVertices; RpMorphTarget* morphTarget; };
+struct RpAtomic { Matrix* mat; RpGeometry* geometry; };
+struct xModelInstance { RpAtomic* Data; Matrix* Mat; };
+typedef xModelInstance Model;
 enum { eBaseTypePlayer = 0x16, eBaseTypeBoulder = 0x37 };
 struct xEnt { Model* model; Model* collModel; U8 baseType; };
 struct xShadowSimpleCache {
@@ -78,6 +82,7 @@ void xMat4x3Toworld(xVec3* o,xMat4x3* m,const xVec3* v){
 void xMat3x3RMulVec(xVec3* o,xMat3x3* m,const xVec3* v){Matrix n=*m;n.pos.x=n.pos.y=n.pos.z=0;xMat4x3Toworld(o,&n,v);}
 void xVec3Normalize(xVec3* o,const xVec3* v){float r=1/sqrtf(v->x*v->x+v->y*v->y+v->z*v->z);o->x=v->x*r;o->y=v->y*r;o->z=v->z*r;}
 unsigned test_model_bones=0;
+RpAtomic* last_queried_atomic=0;
 unsigned iModelNumBones(RpAtomic*){return test_model_bones;}
 RpAtomic* RpAtomicGetFrame(RpAtomic* a){return a;}
 void RwFrameTransform(RpAtomic* a,Matrix* m,int){a->mat=m;}
@@ -111,7 +116,8 @@ void xClumpColl_ForAllIntersections(Tree*,RpIntersection* q,
  ++world_queries;assert(xClumpColl_FilterFlags==8);
  for(unsigned i=0;i<world_count;++i)if(world_tri[i].flags&xClumpColl_FilterFlags){RpCollisionTriangle c=collision(world_tri[i]);cb(q,0,&c,0,data);}
 }
-void RpAtomicForAllIntersections(RpAtomic*,RpIntersection* q,
+void RpAtomicForAllIntersections(RpAtomic* a,RpIntersection* q,
  RpCollisionTriangle*(*cb)(RpIntersection*,RpCollisionTriangle*,F32,void*),void* data){
+ last_queried_atomic=a;
  ++model_queries;for(unsigned i=0;i<model_count;++i){RpCollisionTriangle c=collision(model_tri[i]);cb(q,&c,0,data);}
 }

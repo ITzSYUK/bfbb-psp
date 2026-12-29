@@ -18,12 +18,67 @@ void psp_gu_draw_world_shadow_tris(const void* bf_verts, unsigned count,
 #endif
 }
 
+xModelInstance* psp_shadow_receiver_model(xEnt* ent, bool* out_allow_skinned);
+
 namespace {
 // Dense authored props (HB02 furniture, HB01 shells) exceed 64 receiver faces.
 // Fixed capacity keeps gathering and submission free of in-frame allocations.
 const unsigned kPatches=64, kSlots=64, kTris=128, kMaxDecorTris=48, kVertices=4092, kClipPool=4096;
 const unsigned kMaxNpcFillsPerFrame=2u;
+const unsigned kInvertedCollCache=32u;
 const float kMinNormalY=0.42f; // ~65 deg max slope: rejects walls/doors (e.g. MNU3 pineapple door)
+struct InvertedCollEntry { const RpGeometry* geom; bool inverted; };
+InvertedCollEntry inverted_coll_cache[kInvertedCollCache];
+unsigned inverted_coll_count;
+
+// Some authored collision meshes (notably KF01-KF05 kelp_leaf_bouncer_coll) have
+// inside-out triangle winding (negative signed volume; top faces point down and
+// bottom cap points up), which sends downward shadow rays to the underside below
+// the visible surface. Detect this once per RpGeometry* and fall back to ent->model.
+bool is_inverted_coll_geometry(const RpGeometry* geom)
+{
+    if(!geom || !geom->triangles || geom->numTriangles<=0 ||
+       !geom->morphTarget || !geom->morphTarget[0].verts || geom->numVertices<=0)
+        return false;
+    for(unsigned i=0;i<inverted_coll_count;++i) {
+        if(inverted_coll_cache[i].geom==geom) return inverted_coll_cache[i].inverted;
+    }
+    const RwV3d* verts=geom->morphTarget[0].verts;
+    const int nverts=geom->numVertices;
+    const int ntris=geom->numTriangles;
+    float signed_vol6=0.0f;
+    float up_y_sum=0.0f, dn_y_sum=0.0f;
+    unsigned up_cnt=0u, dn_cnt=0u;
+    const float min_ny_sq=kMinNormalY*kMinNormalY;
+    for(int ti=0;ti<ntris;++ti) {
+        const RpTriangle& t=geom->triangles[ti];
+        const int i0=t.vertIndex[0], i1=t.vertIndex[1], i2=t.vertIndex[2];
+        if(i0<0 || i0>=nverts || i1<0 || i1>=nverts || i2<0 || i2>=nverts) continue;
+        const RwV3d& a=verts[i0];
+        const RwV3d& b=verts[i1];
+        const RwV3d& c=verts[i2];
+        const float e1x=b.x-a.x, e1y=b.y-a.y, e1z=b.z-a.z;
+        const float e2x=c.x-a.x, e2y=c.y-a.y, e2z=c.z-a.z;
+        const float cx=e1y*e2z-e1z*e2y;
+        const float cy=e1z*e2x-e1x*e2z;
+        const float cz=e1x*e2y-e1y*e2x;
+        signed_vol6+=a.x*cx+a.y*cy+a.z*cz;
+        const float n2=cx*cx+cy*cy+cz*cz;
+        if(n2>1e-12f && (cy*cy>=min_ny_sq*n2)) {
+            const float my=(a.y+b.y+c.y)*(1.0f/3.0f);
+            if(cy>0.0f) { up_y_sum+=my; ++up_cnt; }
+            else { dn_y_sum+=my; ++dn_cnt; }
+        }
+    }
+    const bool inverted=(signed_vol6<-0.3f && up_cnt>0u && dn_cnt>0u &&
+                         up_y_sum*(float)dn_cnt<dn_y_sum*(float)up_cnt);
+    if(inverted_coll_count<kInvertedCollCache) {
+        inverted_coll_cache[inverted_coll_count].geom=geom;
+        inverted_coll_cache[inverted_coll_count].inverted=inverted;
+        ++inverted_coll_count;
+    }
+    return inverted;
+}
 struct SurfaceTri { xVec3 v[3],normal; };
 struct ClippedVert { float x,y,z,u,v; };
 #ifdef PSP
@@ -317,11 +372,11 @@ void fill(Patch* p,xShadowSimpleCache* cache,xEnt* caster,float reach)
     Gather gather={p,true,query.t.box.inf.x-xz_slack,query.t.box.sup.x+xz_slack,
                    min_y,max_y,query.t.box.inf.z-xz_slack,query.t.box.sup.z+xz_slack};
     if(p->receiver) {
-        xModelInstance* m=p->receiver->model;
-        if(m && p->receiver->collModel && p->receiver->collModel->Mat==m->Mat)
-            m=p->receiver->collModel;
-        // Root-space collision model for animated rideable platforms.
-        if(m && m->Mat && iModelNumBones(m->Data)<=1 && RpAtomicGetFrame(m->Data)) {
+        bool allow_skinned=false;
+        xModelInstance* m=psp_shadow_receiver_model(p->receiver,&allow_skinned);
+        // Root-space collision model for animated rideable platforms (or rest-pose
+        // visible mesh when the collision proxy has inside-out winding).
+        if(m && m->Mat && (allow_skinned || iModelNumBones(m->Data)<=1) && RpAtomicGetFrame(m->Data)) {
             p->model=m->Data; p->matrix=m->Mat;
             copy_pose(p->fill_pose,m->Mat);
             p->has_fill_pose=true;
@@ -454,10 +509,26 @@ bool corners_match(const xVec3 a[4],const xVec3 b[4],float tol)
 }
 }
 
+xModelInstance* psp_shadow_receiver_model(xEnt* ent, bool* out_allow_skinned)
+{
+    if(out_allow_skinned) *out_allow_skinned=false;
+    if(!ent || !ent->model) return NULL;
+    xModelInstance* m=ent->model;
+    if(ent->collModel && ent->collModel!=m && ent->collModel->Mat==m->Mat && ent->collModel->Data) {
+        if(!is_inverted_coll_geometry(ent->collModel->Data->geometry)) {
+            return ent->collModel;
+        }
+        if(out_allow_skinned) *out_allow_skinned=true;
+    }
+    return m;
+}
+
 void psp_shadow_surface_reset()
 {
     memset(patches,0,sizeof(patches));
     memset(patch_slots,0,sizeof(patch_slots));
+    memset(inverted_coll_cache,0,sizeof(inverted_coll_cache));
+    inverted_coll_count=0;
     frame=vertex_count=span_count=clip_pool_used=clip_pool_reset_frame=frame_npc_fills=0;
     ++clip_pool_gen;
     builds=hits=clip_hits=input_tris=output_tris=patch_overflow=batch_overflow=0;
@@ -506,9 +577,8 @@ void psp_shadow_surface_add(xShadowSimpleCache* cache,xEnt* caster)
     const float dx=pos.x-p->center.x,dy=pos.y-p->center.y,dz=pos.z-p->center.z;
     bool changed=p->receiver!=cache->castOnEnt || p->scene!=globals.sceneCur->sceneID;
     if(!changed && p->receiver && p->receiver->model) {
-        xModelInstance* rm=p->receiver->model;
-        if(p->receiver->collModel && p->receiver->collModel->Mat==rm->Mat) rm=p->receiver->collModel;
-        if(p->matrix!=rm->Mat || p->model!=rm->Data) changed=true;
+        xModelInstance* rm=psp_shadow_receiver_model(p->receiver,NULL);
+        if(!rm || p->matrix!=rm->Mat || p->model!=rm->Data) changed=true;
     }
     // Ultra-fast clip-cache hit path for stationary/distant casters/receivers: skips det/reach/1/det math.
     if(p->valid && !changed && p->clip_valid && p->clip_gen==clip_pool_gen &&

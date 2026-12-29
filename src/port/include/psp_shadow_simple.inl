@@ -56,7 +56,8 @@ void xShadowSimple_Add(xShadowSimpleCache* cache,xEnt* ent,F32 radius,F32 ecc)
     {
         U16 shadowWas=ent->baseFlags&0x10;
         ent->baseFlags&=(U16)~0x10;
-        xShadowSimple_SceneCollide(cache,(xVec3*)&ent->model->Mat->pos,10.0f);
+        const F32 shadowDepth=(ent->baseType==eBaseTypePlayer) ? 15.0f : 10.0f;
+        xShadowSimple_SceneCollide(cache,(xVec3*)&ent->model->Mat->pos,shadowDepth);
         ent->baseFlags|=shadowWas;
         cache->flags&=(U16)~4;
         cache->pos=pos;

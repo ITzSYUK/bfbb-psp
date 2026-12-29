@@ -129,7 +129,7 @@ def patch_shadows(rel, text):
         S32 shadowOutside;
         xVec3 shadVec;
         shadVec.x = pos.x;
-        shadVec.y = pos.y - 10.0f;
+        shadVec.y = pos.y - ((ent->baseType == eBaseTypePlayer) ? 15.0f : 10.0f);
         shadVec.z = pos.z;
 
         iModelCullPlusShadow(ent->model->Data, ent->model->Mat, &shadVec, &shadowOutside);
