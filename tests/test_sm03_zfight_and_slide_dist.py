@@ -137,6 +137,7 @@ int main() {
     }
     assert(psp_draw_distance_scene_default_cap("DB02") == 250.0f);
     assert(psp_draw_distance_scene_default_cap("DB04") == 100.0f);
+    assert(psp_draw_distance_scene_default_cap("BB04") == 190.0f);
     assert(psp_draw_distance_scene_default_cap("SM03") == 0.0f);
     assert(!psp_draw_distance_scene("DB01") && !psp_draw_distance_scene("DB03") && !psp_draw_distance_scene("DB06"));
     const char* nonslides[] = { "SM01", "HB01", "BB01", "GL01", "GL03", "RB01", "JF01", "B201", "GY04", NULL, "" };

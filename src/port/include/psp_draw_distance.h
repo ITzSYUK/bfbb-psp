@@ -56,11 +56,13 @@ inline float psp_draw_distance_scene_floor(const char* scene)
 
 // Per-scene default draw distance applied on scene load (for any global preset/ORIGINAL),
 // until the user explicitly changes draw distance in QuickMenu while inside the scene.
-// DB02 (Sandy's Dream): 250m default; DB04 (Mr. Krabs's Dream): 100m default.
+// DB02 (Sandy's Dream): 250m default; DB04 (Mr. Krabs's Dream): 100m default;
+// BB04 (Downtown Sea Needle): 190m default.
 inline float psp_draw_distance_scene_default_cap(const char* scene)
 {
     if (scene && strcmp(scene, "DB02") == 0) return 250.0f;
     if (scene && strcmp(scene, "DB04") == 0) return 100.0f;
+    if (scene && strcmp(scene, "BB04") == 0) return 190.0f;
     return 0.0f;
 }
 
