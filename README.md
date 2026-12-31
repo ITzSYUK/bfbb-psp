@@ -1,4 +1,4 @@
-# BFBB PSP
+# Battle for Bikini Bottom PSP Native Port
 
 ![SpongeBob SquarePants: Battle for Bikini Bottom — PSP Edition](assets/bfbb-psp-banner.jpg)
 
