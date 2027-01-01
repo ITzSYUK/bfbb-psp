@@ -121,7 +121,7 @@ int main() {
             d = Path(tmp)
             vc_obj = d / "view_clip.o"
             r_c = subprocess.run(
-                ["gcc", "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror",
+                ["gcc", "-std=c99", "-O2", "-ffp-contract=off", "-Wall", "-Wextra", "-Werror",
                  "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
                  "-c", str(ROOT / "src/core/view_clip.c"), "-I", str(ROOT / "src/core"), "-o", str(vc_obj)],
                 capture_output=True, text=True,
@@ -131,7 +131,7 @@ int main() {
             src_cpp = d / "test_inline_clip.cpp"
             src_cpp.write_text(code, encoding="utf-8")
             r_cpp = subprocess.run(
-                ["g++", "-std=c++98", "-O2", "-Wall", "-Wextra", "-Werror",
+                ["g++", "-std=c++98", "-O2", "-ffp-contract=off", "-Wall", "-Wextra", "-Werror",
                  "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
                  "-I", str(ROOT / "src/core"), "-I", str(ROOT / "src/port/include"),
                  str(src_cpp), str(vc_obj), "-lm", "-o", str(exe)],
