@@ -44,10 +44,12 @@ def _worker_fmv_fast_for_cache_test(job: dict) -> tuple[str, dict]:
     payload = f"PMJ1-TEST:{dst.name}".encode("utf-8")
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_bytes(payload)
+    import hashlib as _hl
     info = {
         "frames": 12,
         "total_bytes": len(payload),
         "output_mtime_ns": dst.stat().st_mtime_ns,
+        "sha256": _hl.sha256(payload).hexdigest(),
     }
     if job.get("cache_key"):
         info["cache_key"] = job["cache_key"]
@@ -762,6 +764,27 @@ class WebBuilderUnitTests(unittest.TestCase):
             self.assertEqual(st2["summary"]["fmvs_converted"], 9)
             self.assertEqual(st2["summary"]["fmvs_cached"], 9)
 
+            # 2b. Touching FMV mtime (FAT32 2s drift) still hits FMV cache via SHA-256;
+            # partial 1-archive rebuild preserves manifest cache entries for the other archives.
+            one_fmv = next((out_dir / "FMV").glob("*.pmj"))
+            import os as _os
+            _os.utime(one_fmv, (one_fmv.stat().st_atime, one_fmv.stat().st_mtime - 60))
+            partial_payload = json.loads(json.dumps(base_payload))
+            partial_payload["dev_options"]["custom_archives"] = "BOOT.HIP"
+            partial_payload["include_fmv"] = False
+            with mock.patch.object(web_builder, "_convert_archive_worker", side_effect=AssertionError("archive worker should not run")):
+                st2b = run_once(partial_payload)
+            self.assertEqual(st2b["status"], "done", st2b)
+            self.assertEqual(st2b["summary"]["archives_cached"], 1)
+
+            # Full subset again: all 3 archives & all 9 FMVs (including touched mtime) still cached!
+            with mock.patch.object(web_builder, "_convert_archive_worker", side_effect=AssertionError("archive worker should not run")), \
+                 mock.patch.object(web_builder, "_convert_fmv_worker", side_effect=AssertionError("fmv worker should not run")):
+                st2c = run_once(base_payload)
+            self.assertEqual(st2c["status"], "done", st2c)
+            self.assertEqual(st2c["summary"]["archives_cached"], 3)
+            self.assertEqual(st2c["summary"]["fmvs_cached"], 9)
+
             # 3. Deleting 1 archive re-converts only that 1 archive while keeping the other 2 + 9 FMVs cached.
             (out_dir / "FONT.HIP").unlink()
             with mock.patch.object(web_builder, "_convert_archive_worker", _worker_fast_for_cache_test), \
@@ -772,7 +795,26 @@ class WebBuilderUnitTests(unittest.TestCase):
             self.assertEqual(st3["summary"]["fmvs_cached"], 9)
             self.assertTrue((out_dir / "FONT.HIP").is_file())
 
-            # 4. Changing converter flags (strip_sram) invalidates archives; force_reconvert bypasses all caches.
+            # 4. Changing a single archive's converter flags or converter code_sig invalidates cache automatically.
+            strip_payload = json.loads(json.dumps(base_payload))
+            strip_payload["dev_options"]["strip_sram"] = True
+            with mock.patch.object(web_builder, "_convert_archive_worker", _worker_fast_for_cache_test), \
+                 mock.patch.object(web_builder, "_convert_fmv_worker", side_effect=AssertionError("fmv worker should not run")):
+                st_flags = run_once(strip_payload)
+            self.assertEqual(st_flags["status"], "done", st_flags)
+            self.assertEqual(st_flags["summary"]["archives_cached"], 0)
+            self.assertEqual(st_flags["summary"]["fmvs_cached"], 9)
+
+            with mock.patch.object(web_builder, "_converter_code_sig", return_value="deadbeef00000001"), \
+                 mock.patch.object(web_builder, "_convert_archive_worker", _worker_fast_for_cache_test), \
+                 mock.patch.object(web_builder, "_convert_fmv_worker", _worker_fmv_fast_for_cache_test), \
+                 mock.patch.object(web_builder, "find_ffmpeg_optional", return_value="/usr/bin/ffmpeg"):
+                st_code = run_once(strip_payload)
+            self.assertEqual(st_code["status"], "done", st_code)
+            self.assertEqual(st_code["summary"]["archives_cached"], 0)
+            self.assertEqual(st_code["summary"]["fmvs_cached"], 0)
+
+            # 5. force_reconvert bypasses all caches even when nothing changed.
             force_payload = json.loads(json.dumps(base_payload))
             force_payload["dev_options"]["force_reconvert"] = True
             with mock.patch.object(web_builder, "_convert_archive_worker", _worker_fast_for_cache_test), \

@@ -585,6 +585,38 @@ def _file_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+HIP_CONVERTER_CODE_FILES = (
+    "convert_hip_psp.py",
+    "hip.py",
+    "ps2_iso.py",
+    "ps2_geometry.py",
+    "ps2_texture.py",
+    "psp_pvs.py",
+    "psp_simp_batch.py",
+    "rw_stream.py",
+)
+FMV_CONVERTER_CODE_FILES = (
+    "convert_fmv_psp.py",
+    "ps2_iso.py",
+)
+
+
+def _converter_code_sig(filenames: tuple[str, ...], *, tools_dir: Path = TOOLS_DIR) -> str:
+    """Compute a stable SHA-256 fingerprint of converter source files (LF-normalized)."""
+    h = hashlib.sha256()
+    for name in filenames:
+        p = tools_dir / name
+        h.update(name.encode("utf-8"))
+        h.update(b"\x00")
+        try:
+            data = p.read_bytes().replace(b"\r\n", b"\n")
+            h.update(data)
+        except OSError:
+            h.update(b"<missing>")
+        h.update(b"\x00")
+    return h.hexdigest()[:16]
+
+
 def _archive_cache_key(
     *,
     source_platform: str,
@@ -595,9 +627,11 @@ def _archive_cache_key(
     companion_lba: int | None,
     companion_size: int | None,
     boot_ctx_sig: str,
+    code_sig: str = "",
 ) -> str:
     payload = {
-        "v": 1,
+        "v": 2,
+        "code_sig": code_sig,
         "source_platform": source_platform,
         "rel": rel,
         "lba": int(lba),
@@ -618,9 +652,11 @@ def _fmv_cache_key(
     out_name: str,
     iso_lba: int,
     iso_size: int,
+    code_sig: str = "",
 ) -> str:
     payload = {
-        "v": 1,
+        "v": 2,
+        "code_sig": code_sig,
         "source_platform": source_platform,
         "clean_name": clean_name,
         "out_name": out_name,
@@ -744,6 +780,7 @@ def _convert_fmv_worker(job: dict[str, Any]) -> tuple[str, dict[str, int]]:
     info = dict(convert_fmv_psp.convert_video_with_ffmpeg(src, dst, ffmpeg=ffmpeg_bin))
     try:
         info["output_mtime_ns"] = dst.stat().st_mtime_ns
+        info["sha256"] = _file_sha256(dst)
     except OSError:
         pass
     if job.get("cache_key"):
@@ -1322,6 +1359,12 @@ class BuildManager:
 
             release = SUPPORTED_PS2_RELEASES.get(info.get("serial") or "", {})
             source_platform = release.get("source_platform", "PS2 SLUS-20680")
+            same_platform_cache = use_cache and (prev_manifest.get("source_platform") == source_platform)
+            preserved_files = {
+                k: dict(v)
+                for k, v in prev_files.items()
+                if same_platform_cache and k != "SB.INI" and isinstance(v, dict)
+            }
             manifest: dict[str, Any] = {
                 "schema": 1,
                 "builder": f"BFBB PSP Builder {APP_VERSION}",
@@ -1330,14 +1373,15 @@ class BuildManager:
                 "preset": preset_name,
                 **{k: v for k, v in conv_kw.items()},
                 "files": {
+                    **preserved_files,
                     "SB.INI": {
                         "source_bytes": len(raw_ini),
                         "output_bytes": len(out_ini),
                         "boot_scene": boot_scene,
                         "show_menu": show_menu,
-                    }
+                    },
                 },
-                "fmvs": dict(prev_fmvs) if use_cache else {},
+                "fmvs": dict(prev_fmvs) if same_platform_cache else {},
             }
 
             boot_entry = index.get("BOOT.HIP")
@@ -1352,6 +1396,9 @@ class BuildManager:
                     sort_keys=True,
                 ).encode("utf-8")
             ).hexdigest()[:16]
+
+            hip_code_sig = _converter_code_sig(HIP_CONVERTER_CODE_FILES)
+            fmv_code_sig = _converter_code_sig(FMV_CONVERTER_CODE_FILES)
 
             total_arch = len(archives)
             cpu_count = os.cpu_count() or 2
@@ -1384,6 +1431,7 @@ class BuildManager:
                     companion_lba=comp_lba,
                     companion_size=comp_size,
                     boot_ctx_sig=boot_ctx_sig if uses_boot_ctx else "",
+                    code_sig=hip_code_sig,
                 )
                 out_path = out_dir / norm_rel
                 if use_cache and _is_cached_output_valid(out_path, prev_files.get(norm_rel), ckey):
@@ -1594,6 +1642,7 @@ class BuildManager:
                         out_name=out_name,
                         iso_lba=iso_entry.lba,
                         iso_size=iso_entry.size,
+                        code_sig=fmv_code_sig,
                     )
                     fmv_keys[clean_name] = f_ckey
                     if use_cache and _is_cached_output_valid(
