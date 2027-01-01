@@ -6,7 +6,7 @@
 
 A full, playable port of the 2003 console classic running natively at **480×272** using the PSP GU renderer, Media Engine ADPCM audio, hardware JPEG FMV playback, Memory Stick saves, and 4 MiB eDRAM support — playable from start to finale.
 
-> **Legal notice:** No game assets, ISOs, audio, videos, or proprietary SDKs are included in this repository or its releases. You must provide your own legally obtained **PlayStation 2 USA (`SLUS-20680`)** disc image.
+> **Legal notice:** No game assets, ISOs, audio, videos, or proprietary SDKs are included in this repository or its releases. You must provide your own legally obtained **PlayStation 2 USA (`SLUS-20680`)** or **Europe PAL (`SLES-51968`)** disc image.
 
 ---
 
@@ -14,18 +14,18 @@ A full, playable port of the 2003 console classic running natively at **480×272
 
 - **Full story playable start to finish** — all 52 scenes (114 converted `HIP/HOP` archives), bosses, slides, gallery, and credits.
 - **Native PSP C++ engine & GU renderer** — 4 MiB eDRAM unlock and 3-buffer display ring (both enabled by default), swizzled `T4`/`T8`/16-bit textures with mipmaps, and compact static/skinned geometry.
-- **Media Engine audio & hardware FMV** — resident ME ADPCM audio offloading and all **9/9 FMV cutscenes** decoded on the PSP hardware JPEG engine (`sceJpeg`).
+- **Media Engine audio & hardware FMV** — resident ME ADPCM audio offloading and all FMV cutscenes (**9/9** USA `.PSS`, **7/7** PAL `.PSP`) decoded on the PSP hardware JPEG engine (`sceJpeg`).
 - **Two virtual Memory Cards** — crash-safe saves in `ms0:/PSP/SAVEDATA/` (`BFBBPSP` / `BFBBPSP2`) with full sleep/resume support.
 - **Silent Player Mode by default** — no `diagnostic.log` or `frames.csv` files are created unless you opt in with `diagnostics.txt`.
 - **Built-in Quick Menu (`L + R + SELECT`)** — live FPS overlay (`OFF / COMPACT / DETAILED` + corner), `30 / 60 FPS` cap, draw-distance presets (`LOW 60m` → `ULTRA+ 230m` / `ORIGINAL`), adaptive draw distance, Cruise Bubble button & Y-axis invert, soft sneak analog curve, runtime `ENGLISH / RUSSIAN` language toggle (when `ru_loc.bin` is present), and persistent `quickmenu.cfg` settings.
-- **BFBB PSP Builder** — zero-dependency local web converter (**EN / RU**) that turns your PS2 ISO into a ready-to-copy PSP folder with one click.
+- **BFBB PSP Builder** — zero-dependency local web converter (**EN / RU**) for USA (`SLUS-20680`) and Europe PAL (`SLES-51968`) ISOs with incremental caching/resume for fast repeat builds.
 
 ---
 
 ## Requirements
 
 - **PSP:** PSP-2000, PSP-3000, PSP Go, or PSP Street running custom firmware (**ARK-4 / ARK-5 recommended**) with **Use Extra Memory** enabled (required for 64 MiB RAM + 4 MiB eDRAM), plus **~1.2 GiB free** on Memory Stick — or **PPSSPP**. *(PSP-1000 is not supported due to 32 MiB RAM.)*
-- **Game disc image:** Your own **PS2 USA ISO (`SLUS-20680`)** of *SpongeBob SquarePants: Battle for Bikini Bottom*. *(GameCube and PAL/other region ISOs are not supported.)*
+- **Game disc image:** Your own **PS2 USA ISO (`SLUS-20680`)** or **PS2 Europe PAL ISO (`SLES-51968`)** of *SpongeBob SquarePants: Battle for Bikini Bottom*. *(GameCube and other regional ISOs are not supported.)*
 - **PC (for conversion):** Windows, Linux, or macOS with **Python 3.10+** *(or the portable Windows release ZIP)*.
 - **Optional:** **`ffmpeg`** on `PATH` (or placed in a `bin/` folder next to the launcher) to convert the 9 FMV cutscenes. Without `ffmpeg`, FMVs are skipped automatically and the game remains fully playable.
 
@@ -42,7 +42,7 @@ A full, playable port of the 2003 console classic running natively at **480×272
    Your browser opens the local converter UI automatically (runs strictly on `127.0.0.1` — nothing is uploaded anywhere). Switch between **EN / RU** anytime in the top bar.
 
 2. **Pick your ISO & output folder:**
-   - Select your **PS2 USA `SLUS-20680` ISO** — the builder verifies the disc serial, all `114/114` `HIP/HOP` archives, and `9/9` `.PSS` FMV files in under a second.
+   - Select your **PS2 USA (`SLUS-20680`)** or **Europe PAL (`SLES-51968`)** ISO — the builder verifies the disc serial, all `114/114` `HIP/HOP` archives, and FMV videos (`9/9` USA / `7/7` PAL) in under a second. Re-running into the same folder automatically reuses unchanged archives and FMVs from cache.
    - Select an output folder on your PC or click a detected **PSP drive chip** (auto-targets `ms0:/PSP/GAME/BFBB_PSP/`).
    - *(Optional)* Adjust initial Quick Menu defaults (FPS limit, draw distance, FPS overlay, Cruise Bubble button, stick curve) or toggle **Include FMV Cutscenes**.
    - Click **Build PSP Port** and wait for conversion to finish.
