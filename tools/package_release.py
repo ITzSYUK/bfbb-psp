@@ -98,13 +98,16 @@ def build_release_zip(
     packed: list[str] = []
 
     with zipfile.ZipFile(output_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-        def add_file(src: Path, arcname: str, *, executable: bool = False) -> None:
+        def add_file(src: Path, arcname: str, *, executable: bool = False, normalize_lf: bool = False) -> None:
             arcname = arcname.replace("\\", "/")
             _assert_clean_arcname(arcname)
             info = zipfile.ZipInfo.from_file(src, arcname=arcname)
             if executable:
                 info.external_attr = (0o100755 & 0xFFFF) << 16
-            zf.writestr(info, src.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
+            data = src.read_bytes()
+            if normalize_lf:
+                data = data.replace(b"\r\n", b"\n")
+            zf.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
             packed.append(arcname)
 
         for rel in (*MINIMAL_CONVERTER_FILES, *WEB_ASSETS):
@@ -117,7 +120,8 @@ def build_release_zip(
             src = root / rel
             if not src.is_file():
                 raise FileNotFoundError(f"Launcher missing: {src}")
-            add_file(src, rel, executable=rel.endswith((".sh", ".command")))
+            is_posix_script = rel.endswith((".sh", ".command"))
+            add_file(src, rel, executable=is_posix_script, normalize_lf=is_posix_script)
 
         for rel in LEGAL_FILES:
             src = root / rel

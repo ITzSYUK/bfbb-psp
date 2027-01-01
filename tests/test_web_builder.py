@@ -20,6 +20,40 @@ from tools import convert_fmv_psp, package_release, web_builder
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _worker_fast_for_cache_test(job: dict) -> tuple[str, dict]:
+    """Top-level picklable worker that writes deterministic output for cache tests."""
+    out_path = Path(job["out_path"])
+    rel = str(job["rel"])
+    payload = f"CACHED-TEST:{rel}:strip={job['conv_kw'].get('strip_sram')}".encode("utf-8")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(payload)
+    import hashlib as _hl
+    stats = {
+        "source_bytes": int(job["size"]),
+        "output_bytes": len(payload),
+        "sha256": _hl.sha256(payload).hexdigest(),
+        "output_mtime_ns": out_path.stat().st_mtime_ns,
+    }
+    if job.get("cache_key"):
+        stats["cache_key"] = job["cache_key"]
+    return rel, stats
+
+
+def _worker_fmv_fast_for_cache_test(job: dict) -> tuple[str, dict]:
+    dst = Path(job["dst"])
+    payload = f"PMJ1-TEST:{dst.name}".encode("utf-8")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes(payload)
+    info = {
+        "frames": 12,
+        "total_bytes": len(payload),
+        "output_mtime_ns": dst.stat().st_mtime_ns,
+    }
+    if job.get("cache_key"):
+        info["cache_key"] = job["cache_key"]
+    return dst.name, info
+
+
 def _worker_slow_for_cancel_test(job: dict) -> tuple[str, dict]:
     """Top-level picklable worker that blocks for 20s to test immediate pool abort."""
     time.sleep(20.0)
@@ -681,6 +715,90 @@ class WebBuilderUnitTests(unittest.TestCase):
             self.assertEqual(st["status"], "error", st)
             self.assertEqual(st["error_code"], "output_drive_disconnected", st)
             self.assertLess(drop_elapsed, 5.0, f"Disconnect detection took too long: {drop_elapsed:.2f}s")
+
+    def test_incremental_cache_reuses_archives_and_fmvs_and_invalidates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_root, iso_path, out_dir = self._make_full_synthetic_env(Path(tmp))
+            mgr = web_builder.BuildManager(root=fake_root)
+            subset = "BOOT.HIP, FONT.HIP, PLAT.HIP"
+
+            def run_once(payload: dict) -> dict:
+                mgr.start(payload)
+                deadline = time.monotonic() + 15.0
+                while time.monotonic() < deadline:
+                    st = mgr.snapshot()
+                    if not st["running"]:
+                        return st
+                    time.sleep(0.05)
+                self.fail("BuildManager timed out")
+
+            base_payload = {
+                "iso_path": str(iso_path),
+                "output_dir": str(out_dir),
+                "include_fmv": True,
+                "dev_mode": True,
+                "dev_options": {"custom_archives": subset},
+            }
+
+            # 1. Cold build converts 3 archives and 9 FMVs.
+            with mock.patch.object(web_builder, "_convert_archive_worker", _worker_fast_for_cache_test), \
+                 mock.patch.object(web_builder, "_convert_fmv_worker", _worker_fmv_fast_for_cache_test), \
+                 mock.patch.object(web_builder, "find_ffmpeg_optional", return_value="/usr/bin/ffmpeg"):
+                st1 = run_once(base_payload)
+            self.assertEqual(st1["status"], "done", st1)
+            self.assertEqual(st1["summary"]["archives_converted"], 3)
+            self.assertEqual(st1["summary"]["archives_cached"], 0)
+            self.assertEqual(st1["summary"]["fmvs_converted"], 9)
+            self.assertEqual(st1["summary"]["fmvs_cached"], 0)
+
+            # 2. Warm rebuild reuses ALL 3 archives and ALL 9 FMVs without invoking workers or ffmpeg.
+            with mock.patch.object(web_builder, "_convert_archive_worker", side_effect=AssertionError("archive worker should not run")), \
+                 mock.patch.object(web_builder, "_convert_fmv_worker", side_effect=AssertionError("fmv worker should not run")), \
+                 mock.patch.object(web_builder, "find_ffmpeg_optional", return_value=None):
+                st2 = run_once(base_payload)
+            self.assertEqual(st2["status"], "done", st2)
+            self.assertEqual(st2["summary"]["archives_converted"], 3)
+            self.assertEqual(st2["summary"]["archives_cached"], 3)
+            self.assertEqual(st2["summary"]["fmvs_converted"], 9)
+            self.assertEqual(st2["summary"]["fmvs_cached"], 9)
+
+            # 3. Deleting 1 archive re-converts only that 1 archive while keeping the other 2 + 9 FMVs cached.
+            (out_dir / "FONT.HIP").unlink()
+            with mock.patch.object(web_builder, "_convert_archive_worker", _worker_fast_for_cache_test), \
+                 mock.patch.object(web_builder, "_convert_fmv_worker", side_effect=AssertionError("fmv worker should not run")):
+                st3 = run_once(base_payload)
+            self.assertEqual(st3["status"], "done", st3)
+            self.assertEqual(st3["summary"]["archives_cached"], 2)
+            self.assertEqual(st3["summary"]["fmvs_cached"], 9)
+            self.assertTrue((out_dir / "FONT.HIP").is_file())
+
+            # 4. Changing converter flags (strip_sram) invalidates archives; force_reconvert bypasses all caches.
+            force_payload = json.loads(json.dumps(base_payload))
+            force_payload["dev_options"]["force_reconvert"] = True
+            with mock.patch.object(web_builder, "_convert_archive_worker", _worker_fast_for_cache_test), \
+                 mock.patch.object(web_builder, "_convert_fmv_worker", _worker_fmv_fast_for_cache_test), \
+                 mock.patch.object(web_builder, "find_ffmpeg_optional", return_value="/usr/bin/ffmpeg"):
+                st4 = run_once(force_payload)
+            self.assertEqual(st4["status"], "done", st4)
+            self.assertEqual(st4["summary"]["archives_cached"], 0)
+            self.assertEqual(st4["summary"]["fmvs_cached"], 0)
+
+    def test_posix_launchers_have_lf_and_executable_zip_mode(self):
+        for rel in ("Start-BFBB-Builder.sh", "Start-BFBB-Builder.command"):
+            raw = (ROOT / rel).read_bytes()
+            self.assertNotIn(b"\r", raw, f"{rel} must use LF line endings for Linux/macOS")
+            self.assertTrue(raw.startswith(b"#!/usr/bin/env sh\n"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_eboot = Path(tmp) / "EBOOT.PBP"
+            fake_eboot.write_bytes(b"\x00PBP-RELEASE")
+            out_zip = Path(tmp) / "release.zip"
+            package_release.build_release_zip(output_zip=out_zip, root=ROOT, eboot=fake_eboot)
+            with zipfile.ZipFile(out_zip, "r") as zf:
+                for rel in ("Start-BFBB-Builder.sh", "Start-BFBB-Builder.command"):
+                    self.assertNotIn(b"\r", zf.read(rel))
+                    mode = (zf.getinfo(rel).external_attr >> 16) & 0o777
+                    self.assertEqual(mode, 0o755, f"{rel} should be 0755 in release zip")
 
 
 if __name__ == "__main__":

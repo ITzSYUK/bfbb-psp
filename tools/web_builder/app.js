@@ -51,6 +51,8 @@
       dev_rp_desc: "Detailed render profiler",
       dev_fx_desc: "Per-frame FX & portal counters",
       dev_det_desc: "Double-convert check (slower)",
+      dev_force_reconvert_title: "Force re-convert all files",
+      dev_force_reconvert_desc: "Ignore cached archives & FMVs in output folder",
       dev_strip_desc: "Strip audio banks (test only)",
       dev_merge_desc: "Experimental JSP peer merge",
       step3_title: "Build PSP Port",
@@ -96,6 +98,7 @@
       stage_cancelled: "CANCELLED",
       stage_error: "ERROR",
       summary_full: "Converted {arch} archive(s) & {fmv} FMV video(s) in {sec}s · Configs: {cfg}",
+      summary_cached_note: "Reused from cache: {arch} archive(s), {fmv} FMV(s)",
       summary_update: "Updated EBOOT.PBP & {cfg} config file(s) in {sec}s",
       diag_off_note: "Player Mode (no diagnostic logs)",
       diag_on_note: "Diagnostics ON (diagnostics.txt)",
@@ -158,6 +161,8 @@
       dev_rp_desc: "Подробный профайлер рендера",
       dev_fx_desc: "Счётчики эффектов и порталов",
       dev_det_desc: "Двойная проверка детерминизма",
+      dev_force_reconvert_title: "Переконвертировать все файлы заново",
+      dev_force_reconvert_desc: "Игнорировать кэш готовых архивов и FMV в папке",
       dev_strip_desc: "Убрать звук (только для тестов)",
       dev_merge_desc: "Экспериментальный merge JSP",
       step3_title: "Сборка PSP-порта",
@@ -203,6 +208,7 @@
       stage_cancelled: "ОТМЕНЕНО",
       stage_error: "ОШИБКА",
       summary_full: "Конвертировано архивов: {arch}, FMV: {fmv} за {sec}с · Конфигов: {cfg}",
+      summary_cached_note: "Из кэша (без повторной работы): архивов {arch}, FMV {fmv}",
       summary_update: "Обновлён EBOOT.PBP и конфигов: {cfg} за {sec}с",
       diag_off_note: "Режим игрока (без логов)",
       diag_on_note: "Диагностика ВКЛ (diagnostics.txt)",
@@ -524,7 +530,11 @@
             cfg: (s.configs_written || []).length,
             sec: s.elapsed_seconds,
           });
-      $("done-summary").textContent = `${base} · ${diagNote}`;
+      const cacheNote =
+        !s.update_only && ((s.archives_cached || 0) > 0 || (s.fmvs_cached || 0) > 0)
+          ? ` · ${t("summary_cached_note", { arch: s.archives_cached || 0, fmv: s.fmvs_cached || 0 })}`
+          : "";
+      $("done-summary").textContent = `${base}${cacheNote} · ${diagNote}`;
     } else if (running) {
       $("done-card").classList.add("hidden");
     }
@@ -593,6 +603,7 @@
         render_profile: $("dev-render-profile").checked,
         frame_effects: $("dev-frame-effects").checked,
         verify_determinism: $("dev-verify-det").checked,
+        force_reconvert: $("dev-force-reconvert").checked,
         strip_sram: $("dev-strip-sram").checked,
         merge_jsp: $("dev-merge-jsp").checked,
         preset: $("dev-preset").value,

@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Unit Tests & Hygiene (Ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify g++ toolchain
+        run: g++ --version
+
+      - name: Cache pinned bfbb-zcanann decompilation
+        id: cache-zcanann
+        uses: actions/cache@v4
+        with:
+          path: external/bfbb-zcanann
+          key: bfbb-zcanann-198538632041411d4f6f3adf708166b2cbd09435
+
+      - name: Fetch pinned bfbb-zcanann (CC0-1.0)
+        if: steps.cache-zcanann.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p external
+          git clone --filter=blob:none --no-checkout https://github.com/zcanann/bfbb.git external/bfbb-zcanann
+          git -C external/bfbb-zcanann checkout --detach 198538632041411d4f6f3adf708166b2cbd09435
+
+      - name: Repository cleanliness & POSIX launcher checks
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+
+          tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          forbidden_ext = (".iso", ".gcm", ".dol", ".hip", ".hop", ".pmj", ".pss", ".bik", ".pbp")
+          forbidden_dirs = ("rwsdk/", "dolphin/", "bink/")
+          bad = [
+              p for p in tracked
+              if p.lower().endswith(forbidden_ext)
+              or any(d in p.lower() for d in forbidden_dirs)
+          ]
+          assert not bad, f"Forbidden tracked files found: {bad}"
+
+          for launcher in ("Start-BFBB-Builder.sh", "Start-BFBB-Builder.command"):
+              raw = Path(launcher).read_bytes()
+              assert b"\r" not in raw, f"{launcher} contains CR bytes (must be LF)"
+              assert raw.startswith(b"#!/usr/bin/env sh\n"), f"{launcher} missing sh shebang"
+          print(f"Hygiene OK ({len(tracked)} tracked files checked)")
+          PY
+
+      - name: Run unittest suite
+        run: python3 -m unittest discover -s tests -v

@@ -13,6 +13,7 @@ from concurrent.futures import ProcessPoolExecutor, FIRST_COMPLETED, wait
 import ctypes
 from datetime import datetime
 import errno
+import hashlib
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -47,7 +48,7 @@ import convert_hip_psp  # noqa: E402
 import ps2_iso  # noqa: E402
 from hip import FormatError  # noqa: E402
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.2"
 MIN_FREE_BYTES = int(1.2 * 1024 * 1024 * 1024)  # 1.2 GiB recommended
 
 EXPECTED_ARCHIVES = tuple(convert_hip_psp.ALL_ARCHIVES)
@@ -355,11 +356,14 @@ def detect_drives() -> list[dict[str, Any]]:
             scan_roots.append(Path("/Volumes"))
         else:
             scan_roots.extend([Path("/media"), Path("/mnt")])
-            run_media = Path("/run/media")
-            if run_media.is_dir():
-                for sub in sorted(run_media.iterdir()):
-                    if sub.is_dir():
-                        scan_roots.append(sub)
+            for parent_dir in (Path("/media"), Path("/run/media")):
+                if parent_dir.is_dir():
+                    try:
+                        for sub in sorted(parent_dir.iterdir()):
+                            if sub.is_dir() and not (sub / "PSP" / "GAME").is_dir():
+                                scan_roots.append(sub)
+                    except OSError:
+                        pass
         seen: set[str] = set()
         for parent in scan_roots:
             if not parent.is_dir():
@@ -371,6 +375,16 @@ def detect_drives() -> list[dict[str, Any]]:
             for child in children:
                 if not child.is_dir():
                     continue
+                if sys.platform == "darwin":
+                    try:
+                        if child.resolve() == Path("/"):
+                            continue
+                    except OSError:
+                        continue
+                # Skip user-container dirs under /media or /run/media when their children are scanned.
+                if parent in (Path("/media"), Path("/run/media")) and not (child / "PSP" / "GAME").is_dir():
+                    if child in scan_roots:
+                        continue
                 key = str(child)
                 if key in seen:
                     continue
@@ -563,6 +577,112 @@ def build_archive_conv_kwargs(
     return kw
 
 
+def _file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _archive_cache_key(
+    *,
+    source_platform: str,
+    rel: str,
+    lba: int,
+    size: int,
+    conv_kw: dict[str, Any],
+    companion_lba: int | None,
+    companion_size: int | None,
+    boot_ctx_sig: str,
+) -> str:
+    payload = {
+        "v": 1,
+        "source_platform": source_platform,
+        "rel": rel,
+        "lba": int(lba),
+        "size": int(size),
+        "conv_kw": conv_kw,
+        "companion_lba": companion_lba,
+        "companion_size": companion_size,
+        "boot_ctx_sig": boot_ctx_sig,
+    }
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _fmv_cache_key(
+    *,
+    source_platform: str,
+    clean_name: str,
+    out_name: str,
+    iso_lba: int,
+    iso_size: int,
+) -> str:
+    payload = {
+        "v": 1,
+        "source_platform": source_platform,
+        "clean_name": clean_name,
+        "out_name": out_name,
+        "iso_lba": int(iso_lba),
+        "iso_size": int(iso_size),
+    }
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _load_existing_manifest(out_dir: Path) -> dict[str, Any]:
+    mf = out_dir / "manifest.json"
+    if not mf.is_file():
+        return {}
+    try:
+        parsed = json.loads(mf.read_text(encoding="utf-8"))
+        return parsed if isinstance(parsed, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_manifest_safe(out_dir: Path, manifest: dict[str, Any]) -> None:
+    try:
+        (out_dir / "manifest.json").write_text(
+            json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+    except OSError:
+        pass
+
+
+def _is_cached_output_valid(
+    out_path: Path,
+    entry: Any,
+    expected_key: str,
+    *,
+    size_field: str = "output_bytes",
+) -> bool:
+    if not isinstance(entry, dict):
+        return False
+    if entry.get("cache_key") != expected_key:
+        return False
+    expected_size = entry.get(size_field)
+    if not isinstance(expected_size, int) or expected_size <= 0:
+        return False
+    try:
+        st = out_path.stat()
+    except OSError:
+        return False
+    if not stat.S_ISREG(st.st_mode) or st.st_size != expected_size:
+        return False
+    recorded_mtime = entry.get("output_mtime_ns")
+    if isinstance(recorded_mtime, int) and st.st_mtime_ns == recorded_mtime:
+        return True
+    recorded_sha = entry.get("sha256")
+    if isinstance(recorded_sha, str) and len(recorded_sha) == 64:
+        try:
+            return _file_sha256(out_path) == recorded_sha
+        except OSError:
+            return False
+    return False
+
+
 def _convert_archive_worker(job: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """Top-level picklable worker for ProcessPoolExecutor (reads ISO slice directly)."""
     iso_path = Path(job["iso_path"])
@@ -602,6 +722,12 @@ def _convert_archive_worker(job: dict[str, Any]) -> tuple[str, dict[str, Any]]:
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_bytes(out_bytes)
+    try:
+        stats["output_mtime_ns"] = out_path.stat().st_mtime_ns
+    except OSError:
+        pass
+    if job.get("cache_key"):
+        stats["cache_key"] = job["cache_key"]
     return norm_rel, stats
 
 
@@ -615,7 +741,13 @@ def _convert_fmv_worker(job: dict[str, Any]) -> tuple[str, dict[str, int]]:
     src = Path(job["src"])
     dst = Path(job["dst"])
     ffmpeg_bin = str(job["ffmpeg_bin"])
-    info = convert_fmv_psp.convert_video_with_ffmpeg(src, dst, ffmpeg=ffmpeg_bin)
+    info = dict(convert_fmv_psp.convert_video_with_ffmpeg(src, dst, ffmpeg=ffmpeg_bin))
+    try:
+        info["output_mtime_ns"] = dst.stat().st_mtime_ns
+    except OSError:
+        pass
+    if job.get("cache_key"):
+        info["cache_key"] = job["cache_key"]
     return dst.name, info
 
 
@@ -818,25 +950,37 @@ def _run_native_dialog(kind: str, initial_dir: str = "") -> dict[str, Any]:
         return {"path": chosen or None, "cancelled": not bool(chosen)}
 
     if sys.platform == "darwin":
+        loc_clause = ""
+        if init:
+            escaped_init = init.replace("\\", "\\\\").replace('"', '\\"')
+            loc_clause = f' default location POSIX file "{escaped_init}"'
         if kind == "iso":
-            osa = 'POSIX path of (choose file with prompt "Select PS2 BFBB ISO (SLUS-20680 / SLES-51968)")'
+            osa = f'POSIX path of (choose file with prompt "Select PS2 BFBB ISO (SLUS-20680 / SLES-51968)"{loc_clause})'
         else:
-            osa = 'POSIX path of (choose folder with prompt "Select BFBB PSP output folder")'
-        res = subprocess.run(["osascript", "-e", osa], capture_output=True, text=True, timeout=300)
+            osa = f'POSIX path of (choose folder with prompt "Select BFBB PSP output folder"{loc_clause})'
+        try:
+            res = subprocess.run(["osascript", "-e", osa], capture_output=True, text=True, timeout=300)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return {"path": None, "cancelled": False, "unsupported": True, "error": str(exc)}
         chosen = (res.stdout or "").strip()
         if res.returncode != 0:
-            if "User canceled" in (res.stderr or ""):
+            if "User canceled" in (res.stderr or "") or "-128" in (res.stderr or ""):
                 return {"path": None, "cancelled": True}
             return {"path": None, "cancelled": False, "unsupported": True, "error": res.stderr.strip()}
         return {"path": chosen or None, "cancelled": not bool(chosen)}
 
     if shutil.which("zenity"):
         cmd = ["zenity", "--file-selection"]
+        if init:
+            cmd.append(f"--filename={init.rstrip('/')}/")
         if kind == "iso":
             cmd += ["--title=Select PS2 BFBB ISO (SLUS-20680 / SLES-51968)", "--file-filter=ISO images | *.iso *.ISO"]
         else:
             cmd += ["--directory", "--title=Select BFBB PSP output folder"]
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return {"path": None, "cancelled": False, "unsupported": True, "error": str(exc)}
         chosen = (res.stdout or "").strip()
         return {"path": chosen or None, "cancelled": res.returncode != 0}
 
@@ -845,9 +989,37 @@ def _run_native_dialog(kind: str, initial_dir: str = "") -> dict[str, Any]:
             cmd = ["kdialog", "--getopenfilename", init or ".", "*.iso *.ISO | PS2 ISO"]
         else:
             cmd = ["kdialog", "--getexistingdirectory", init or "."]
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return {"path": None, "cancelled": False, "unsupported": True, "error": str(exc)}
         chosen = (res.stdout or "").strip()
         return {"path": chosen or None, "cancelled": res.returncode != 0}
+
+    # Lightweight fallback for Linux/macOS setups without zenity/kdialog (when DISPLAY/Tk is available).
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+
+        root_tk = tk.Tk()
+        root_tk.withdraw()
+        try:
+            if kind == "iso":
+                chosen = filedialog.askopenfilename(
+                    title="Select PS2 BFBB ISO (SLUS-20680 / SLES-51968)",
+                    initialdir=init or None,
+                    filetypes=[("PS2 ISO images", "*.iso *.ISO"), ("All files", "*.*")],
+                )
+            else:
+                chosen = filedialog.askdirectory(
+                    title="Select BFBB PSP output folder",
+                    initialdir=init or None,
+                )
+        finally:
+            root_tk.destroy()
+        return {"path": chosen or None, "cancelled": not bool(chosen)}
+    except Exception:
+        pass
 
     return {"path": None, "cancelled": False, "unsupported": True, "error": "No native file dialog available."}
 
@@ -1137,6 +1309,11 @@ class BuildManager:
                 if dev_opts.get("merge_jsp", False):
                     conv_kw["merge_jsp"] = True
             verify_det = dev_mode and bool(dev_opts.get("verify_determinism", False))
+            force_reconvert = dev_mode and bool(dev_opts.get("force_reconvert", False))
+            use_cache = (not verify_det) and (not force_reconvert)
+            prev_manifest = _load_existing_manifest(out_dir) if use_cache else {}
+            prev_files = prev_manifest.get("files") if isinstance(prev_manifest.get("files"), dict) else {}
+            prev_fmvs = prev_manifest.get("fmvs") if isinstance(prev_manifest.get("fmvs"), dict) else {}
 
             # Stage 2: Convert SB.INI + HIP/HOP archives in parallel
             raw_ini = ps2_iso.read_iso_file(iso_path, index, "SB.INI")
@@ -1144,10 +1321,11 @@ class BuildManager:
             (out_dir / "SB.INI").write_bytes(out_ini)
 
             release = SUPPORTED_PS2_RELEASES.get(info.get("serial") or "", {})
+            source_platform = release.get("source_platform", "PS2 SLUS-20680")
             manifest: dict[str, Any] = {
                 "schema": 1,
                 "builder": f"BFBB PSP Builder {APP_VERSION}",
-                "source_platform": release.get("source_platform", "PS2 SLUS-20680"),
+                "source_platform": source_platform,
                 "target_platform": "PSP GU",
                 "preset": preset_name,
                 **{k: v for k, v in conv_kw.items()},
@@ -1159,29 +1337,103 @@ class BuildManager:
                         "show_menu": show_menu,
                     }
                 },
+                "fmvs": dict(prev_fmvs) if use_cache else {},
             }
+
+            boot_entry = index.get("BOOT.HIP")
+            plat_entry = index.get("PLAT.HIP")
+            boot_ctx_sig = hashlib.sha256(
+                json.dumps(
+                    {
+                        "boot": (boot_entry.lba, boot_entry.size) if boot_entry else None,
+                        "plat": (plat_entry.lba, plat_entry.size) if plat_entry else None,
+                        "rgba32_mode": conv_kw["rgba32_mode"],
+                    },
+                    sort_keys=True,
+                ).encode("utf-8")
+            ).hexdigest()[:16]
 
             total_arch = len(archives)
             cpu_count = os.cpu_count() or 2
-            max_workers = max(1, min(cpu_count - 1 if cpu_count > 2 else cpu_count, 8, total_arch))
-            self._update(
-                stage="convert",
-                progress=5.0,
-                done_count=0,
-                total_count=total_arch,
-                log=(
-                    f"Converting {total_arch} HIP/HOP archive(s) (preset={preset_name}, "
-                    f"workers={max_workers}, boot={boot_scene}, show_menu={show_menu})..."
-                ),
-            )
 
-            # Pre-scan BOOT.HIP + PLAT.HIP once when any archive uses PSB1 (--merge-simp).
             per_arch_kws = {
                 a.upper(): build_archive_conv_kwargs(a.upper(), base_kw=conv_kw)
                 for a in archives
             }
-            need_simp_ctx = any(kw.get("merge_simp", False) for kw in per_arch_kws.values())
-            need_boot_opaque = any(kw.get("optimize_world_strips", False) for kw in per_arch_kws.values())
+
+            jobs = []
+            archives_cached = 0
+            done_arch = 0
+            for a in archives:
+                norm_rel = a.upper()
+                akw = per_arch_kws[norm_rel]
+                comp_lba = None
+                comp_size = None
+                if akw.get("merge_simp", False) and norm_rel.endswith(".HOP"):
+                    hip_rel = norm_rel[:-4] + ".HIP"
+                    if hip_rel in index:
+                        comp_lba = index[hip_rel].lba
+                        comp_size = index[hip_rel].size
+                uses_boot_ctx = akw.get("merge_simp", False) or akw.get("optimize_world_strips", False)
+                ckey = _archive_cache_key(
+                    source_platform=source_platform,
+                    rel=norm_rel,
+                    lba=index[norm_rel].lba,
+                    size=index[norm_rel].size,
+                    conv_kw=akw,
+                    companion_lba=comp_lba,
+                    companion_size=comp_size,
+                    boot_ctx_sig=boot_ctx_sig if uses_boot_ctx else "",
+                )
+                out_path = out_dir / norm_rel
+                if use_cache and _is_cached_output_valid(out_path, prev_files.get(norm_rel), ckey):
+                    manifest["files"][norm_rel] = dict(prev_files[norm_rel])
+                    archives_cached += 1
+                    done_arch += 1
+                    continue
+                jobs.append(
+                    {
+                        "iso_path": str(iso_path),
+                        "lba": index[norm_rel].lba,
+                        "size": index[norm_rel].size,
+                        "rel": norm_rel,
+                        "out_path": str(out_path),
+                        "conv_kw": akw,
+                        "verify_determinism": verify_det,
+                        "companion_lba": comp_lba,
+                        "companion_size": comp_size,
+                        "cache_key": ckey,
+                    }
+                )
+
+            max_workers = max(1, min(cpu_count - 1 if cpu_count > 2 else cpu_count, 8, max(len(jobs), 1)))
+            if archives_cached > 0:
+                pct_cached = 5.0 + 70.0 * (done_arch / max(total_arch, 1))
+                self._update(
+                    stage="convert",
+                    progress=round(pct_cached, 1),
+                    done_count=done_arch,
+                    total_count=total_arch,
+                    log=(
+                        f"Reused {archives_cached}/{total_arch} unchanged HIP/HOP archive(s) from cache; "
+                        f"converting {len(jobs)} remaining (workers={max_workers}, preset={preset_name})..."
+                    ),
+                )
+            else:
+                self._update(
+                    stage="convert",
+                    progress=5.0,
+                    done_count=0,
+                    total_count=total_arch,
+                    log=(
+                        f"Converting {total_arch} HIP/HOP archive(s) (preset={preset_name}, "
+                        f"workers={max_workers}, boot={boot_scene}, show_menu={show_menu})..."
+                    ),
+                )
+
+            # Pre-scan BOOT.HIP + PLAT.HIP once when any pending job needs PSB1 or world-strip context.
+            need_simp_ctx = any(j["conv_kw"].get("merge_simp", False) for j in jobs)
+            need_boot_opaque = any(j["conv_kw"].get("optimize_world_strips", False) for j in jobs)
             boot_anim_ids: set[int] | None = None
             boot_opaque_tex_names: set[str] | None = None
             boot_pipe_flags: dict[int, int] | None = None
@@ -1190,7 +1442,7 @@ class BuildManager:
                 if need_simp_ctx:
                     self._update(
                         stage="convert",
-                        progress=4.0,
+                        progress=round(4.0 if archives_cached == 0 else 5.0 + 70.0 * (done_arch / max(total_arch, 1)), 1),
                         current_file="BOOT.HIP / PLAT.HIP",
                         log="Indexing shared BOOT.HIP + PLAT.HIP tables for PSB1 static prop batching...",
                     )
@@ -1206,42 +1458,22 @@ class BuildManager:
                     boot_anim_ids, boot_opaque_tex_names, boot_pipe_flags = None, None, None
                 self._check_cancel()
 
-            jobs = []
-            for a in archives:
-                norm_rel = a.upper()
-                akw = per_arch_kws[norm_rel]
-                comp_lba = None
-                comp_size = None
-                if akw.get("merge_simp", False) and norm_rel.endswith(".HOP"):
-                    hip_rel = norm_rel[:-4] + ".HIP"
-                    if hip_rel in index:
-                        comp_lba = index[hip_rel].lba
-                        comp_size = index[hip_rel].size
-                jobs.append(
-                    {
-                        "iso_path": str(iso_path),
-                        "lba": index[norm_rel].lba,
-                        "size": index[norm_rel].size,
-                        "rel": norm_rel,
-                        "out_path": str(out_dir / norm_rel),
-                        "conv_kw": akw,
-                        "verify_determinism": verify_det,
-                        "companion_lba": comp_lba,
-                        "companion_size": comp_size,
-                        "boot_anim_ids": boot_anim_ids if akw.get("merge_simp", False) else None,
-                        "boot_opaque_tex_names": (
-                            boot_opaque_tex_names
-                            if (akw.get("merge_simp", False) or akw.get("optimize_world_strips", False))
-                            else None
-                        ),
-                        "boot_pipe_flags": boot_pipe_flags if akw.get("merge_simp", False) else None,
-                    }
+            for j in jobs:
+                akw = j["conv_kw"]
+                j["boot_anim_ids"] = boot_anim_ids if akw.get("merge_simp", False) else None
+                j["boot_opaque_tex_names"] = (
+                    boot_opaque_tex_names
+                    if (akw.get("merge_simp", False) or akw.get("optimize_world_strips", False))
+                    else None
                 )
+                j["boot_pipe_flags"] = boot_pipe_flags if akw.get("merge_simp", False) else None
 
             conv_start = time.monotonic()
-            done_arch = 0
+            newly_converted = 0
             # Weight: verify 5%, HIP/HOP 70% (5..75), FMV 18% (75..93), copy+cfg 7% (93..100).
-            if max_workers == 1:
+            if not jobs:
+                pass
+            elif max_workers == 1:
                 for job in jobs:
                     self._check_cancel()
                     self._verify_paths_live(out_dir=out_dir, iso_path=iso_path)
@@ -1249,9 +1481,12 @@ class BuildManager:
                     self._check_cancel()
                     manifest["files"][rel] = stats
                     done_arch += 1
+                    newly_converted += 1
+                    if newly_converted % 10 == 0:
+                        _write_manifest_safe(out_dir, manifest)
                     elapsed_c = time.monotonic() - conv_start
-                    rate = done_arch / max(elapsed_c, 0.01)
-                    eta = int(round((total_arch - done_arch) / max(rate, 0.001)))
+                    rate = newly_converted / max(elapsed_c, 0.01)
+                    eta = int(round((len(jobs) - newly_converted) / max(rate, 0.001)))
                     pct = 5.0 + 70.0 * (done_arch / max(total_arch, 1))
                     self._update(
                         progress=round(pct, 1),
@@ -1291,9 +1526,12 @@ class BuildManager:
                             rel, stats = fut.result()
                             manifest["files"][rel] = stats
                             done_arch += 1
+                            newly_converted += 1
+                            if newly_converted % 10 == 0:
+                                _write_manifest_safe(out_dir, manifest)
                             elapsed_c = time.monotonic() - conv_start
-                            rate = done_arch / max(elapsed_c, 0.01)
-                            eta = int(round((total_arch - done_arch) / max(rate, 0.001)))
+                            rate = newly_converted / max(elapsed_c, 0.01)
+                            eta = int(round((len(jobs) - newly_converted) / max(rate, 0.001)))
                             pct = 5.0 + 70.0 * (done_arch / max(total_arch, 1))
                             self._update(
                                 progress=round(pct, 1),
@@ -1312,6 +1550,8 @@ class BuildManager:
                     if not cancelled:
                         completed_ok = True
                 finally:
+                    if not completed_ok and newly_converted > 0:
+                        _write_manifest_safe(out_dir, manifest)
                     claimed = self._claim_pool(ex)
                     if completed_ok:
                         if claimed is not None:
@@ -1337,120 +1577,176 @@ class BuildManager:
 
             # Stage 3: Convert FMV cutscenes (.PSS/.PSP -> FMV/*.pmj)
             fmvs_converted = 0
+            fmvs_cached = 0
             self._check_cancel()
             if include_fmv:
-                ffmpeg_bin = find_ffmpeg_optional(self.root)
-                if not ffmpeg_bin:
+                fmv_out_dir = out_dir / "FMV"
+                expected_fmv_list = list(release.get("expected_fmvs") or EXPECTED_FMV_NAMES)
+                present_fmv_names = [f for f in expected_fmv_list if f"FMV/{f}" in index]
+                fmv_keys: dict[str, str] = {}
+                needed_fmv_names: set[str] = set()
+                for clean_name in present_fmv_names:
+                    iso_entry = index[f"FMV/{clean_name}"]
+                    out_name = convert_fmv_psp.resolve_ps2_fmv_output_name(clean_name)
+                    f_ckey = _fmv_cache_key(
+                        source_platform=source_platform,
+                        clean_name=clean_name,
+                        out_name=out_name,
+                        iso_lba=iso_entry.lba,
+                        iso_size=iso_entry.size,
+                    )
+                    fmv_keys[clean_name] = f_ckey
+                    if use_cache and _is_cached_output_valid(
+                        fmv_out_dir / out_name,
+                        prev_fmvs.get(out_name),
+                        f_ckey,
+                        size_field="total_bytes",
+                    ):
+                        manifest["fmvs"][out_name] = dict(prev_fmvs[out_name])
+                        fmvs_cached += 1
+                        fmvs_converted += 1
+                    else:
+                        needed_fmv_names.add(clean_name)
+
+                if not needed_fmv_names and fmvs_cached > 0:
                     self._update(
                         stage="fmv",
                         progress=92.0,
-                        warning="ffmpeg not found; skipped FMV video conversion (game remains playable).",
+                        done_count=fmvs_converted,
+                        total_count=len(present_fmv_names),
+                        current_file="",
+                        log=f"Reused all {fmvs_cached} unchanged FMV cutscene(s) from cache.",
                     )
                 else:
-                    fmv_out_dir = out_dir / "FMV"
-                    fmv_out_dir.mkdir(parents=True, exist_ok=True)
-                    with tempfile.TemporaryDirectory(
-                        prefix="bfbb_fmv_", ignore_cleanup_errors=True
-                    ) as tmp_fmv:
+                    ffmpeg_bin = find_ffmpeg_optional(self.root)
+                    if not ffmpeg_bin:
                         self._update(
                             stage="fmv",
-                            progress=76.0,
-                            done_count=0,
-                            total_count=int(info.get("expected_fmvs") or len(EXPECTED_FMV_NAMES)),
-                            current_file="Extracting FMV videos...",
-                            log=f"Extracting FMV videos using ffmpeg ({ffmpeg_bin})...",
+                            progress=92.0,
+                            warning="ffmpeg not found; skipped FMV video conversion (game remains playable).",
                         )
-                        extracted = convert_fmv_psp._extract_iso9660_fmvs(
-                            iso_path, Path(tmp_fmv), cancel_check=self._check_cancel
-                        )
-                        self._check_cancel()
-                        fmv_jobs = [
-                            {
-                                "src": str(pss_path),
-                                "dst": str(
-                                    fmv_out_dir
-                                    / convert_fmv_psp.resolve_ps2_fmv_output_name(clean_name)
+                    else:
+                        fmv_out_dir.mkdir(parents=True, exist_ok=True)
+                        with tempfile.TemporaryDirectory(
+                            prefix="bfbb_fmv_", ignore_cleanup_errors=True
+                        ) as tmp_fmv:
+                            total_fmv_all = len(present_fmv_names) or int(
+                                info.get("expected_fmvs") or len(EXPECTED_FMV_NAMES)
+                            )
+                            self._update(
+                                stage="fmv",
+                                progress=round(
+                                    76.0 + 17.0 * (fmvs_converted / max(total_fmv_all, 1)), 1
                                 ),
-                                "ffmpeg_bin": ffmpeg_bin,
-                            }
-                            for clean_name, pss_path in sorted(extracted)
-                        ]
-                        total_fmv = len(fmv_jobs)
-                        fmv_workers = max(1, min(3, cpu_count, total_fmv))
-                        fmv_start = time.monotonic()
-                        ex_f = ProcessPoolExecutor(max_workers=fmv_workers)
-                        abort_done_f = self._register_pool(ex_f, kill_tree=True)
-                        completed_f = False
-                        cancelled_f = False
-                        try:
+                                done_count=fmvs_converted,
+                                total_count=total_fmv_all,
+                                current_file="Extracting FMV videos...",
+                                log=(
+                                    f"Reused {fmvs_cached} cached FMV(s); extracting {len(needed_fmv_names)} "
+                                    f"FMV video(s) using ffmpeg ({ffmpeg_bin})..."
+                                    if fmvs_cached > 0
+                                    else f"Extracting FMV videos using ffmpeg ({ffmpeg_bin})..."
+                                ),
+                            )
+                            extracted = convert_fmv_psp._extract_iso9660_fmvs(
+                                iso_path, Path(tmp_fmv), cancel_check=self._check_cancel
+                            )
                             self._check_cancel()
-                            fmv_iter = iter(fmv_jobs)
-                            pending_f: dict[Any, str] = {}
-                            for _ in range(min(fmv_workers, len(fmv_jobs))):
-                                j = next(fmv_iter)
-                                pending_f[ex_f.submit(_convert_fmv_worker, j)] = Path(j["dst"]).name
-                            last_drive_check_f = time.monotonic()
-                            while pending_f:
-                                if self._cancel_event.is_set():
-                                    cancelled_f = True
-                                    break
-                                now_f = time.monotonic()
-                                if now_f - last_drive_check_f >= 1.0:
-                                    last_drive_check_f = now_f
-                                    self._verify_paths_live(out_dir=out_dir, iso_path=None)
-                                finished_f, _ = wait(
-                                    pending_f.keys(), timeout=0.25, return_when=FIRST_COMPLETED
-                                )
-                                for fut in finished_f:
-                                    out_name = pending_f.pop(fut)
+                            fmv_jobs = [
+                                {
+                                    "src": str(pss_path),
+                                    "dst": str(
+                                        fmv_out_dir
+                                        / convert_fmv_psp.resolve_ps2_fmv_output_name(clean_name)
+                                    ),
+                                    "ffmpeg_bin": ffmpeg_bin,
+                                    "cache_key": fmv_keys.get(clean_name, ""),
+                                }
+                                for clean_name, pss_path in sorted(extracted)
+                                if not needed_fmv_names or clean_name in needed_fmv_names
+                            ]
+                            total_fmv = max(total_fmv_all, fmvs_cached + len(fmv_jobs))
+                            fmv_workers = max(1, min(3, cpu_count, max(len(fmv_jobs), 1)))
+                            fmv_start = time.monotonic()
+                            fmv_newly = 0
+                            ex_f = ProcessPoolExecutor(max_workers=fmv_workers)
+                            abort_done_f = self._register_pool(ex_f, kill_tree=True)
+                            completed_f = False
+                            cancelled_f = False
+                            try:
+                                self._check_cancel()
+                                fmv_iter = iter(fmv_jobs)
+                                pending_f: dict[Any, str] = {}
+                                for _ in range(min(fmv_workers, len(fmv_jobs))):
+                                    j = next(fmv_iter)
+                                    pending_f[ex_f.submit(_convert_fmv_worker, j)] = Path(j["dst"]).name
+                                last_drive_check_f = time.monotonic()
+                                while pending_f:
                                     if self._cancel_event.is_set():
                                         cancelled_f = True
                                         break
-                                    name_done, finfo = fut.result()
-                                    fmvs_converted += 1
-                                    el_f = time.monotonic() - fmv_start
-                                    rate_f = fmvs_converted / max(el_f, 0.01)
-                                    eta_f = int(round((total_fmv - fmvs_converted) / max(rate_f, 0.001)))
-                                    pct = 76.0 + 17.0 * (fmvs_converted / max(total_fmv, 1))
-                                    self._update(
-                                        progress=round(pct, 1),
-                                        current_file=f"FMV/{out_name}",
-                                        done_count=fmvs_converted,
-                                        total_count=total_fmv,
-                                        eta_seconds=eta_f,
-                                        log=(
-                                            f"Encoded FMV/{name_done} ({finfo['frames']} frames, "
-                                            f"{finfo['total_bytes'] / (1024 * 1024):.2f} MiB)"
-                                        ),
+                                    now_f = time.monotonic()
+                                    if now_f - last_drive_check_f >= 1.0:
+                                        last_drive_check_f = now_f
+                                        self._verify_paths_live(out_dir=out_dir, iso_path=None)
+                                    finished_f, _ = wait(
+                                        pending_f.keys(), timeout=0.25, return_when=FIRST_COMPLETED
                                     )
-                                    if not self._cancel_event.is_set():
-                                        nxt_f = next(fmv_iter, None)
-                                        if nxt_f is not None:
-                                            pending_f[ex_f.submit(_convert_fmv_worker, nxt_f)] = Path(
-                                                nxt_f["dst"]
-                                            ).name
-                                if cancelled_f:
-                                    break
-                            if not cancelled_f:
-                                completed_f = True
-                        finally:
-                            claimed_f = self._claim_pool(ex_f)
-                            if completed_f:
-                                if claimed_f is not None:
-                                    try:
-                                        claimed_f[0].shutdown(wait=True, cancel_futures=False)
-                                    finally:
-                                        claimed_f[2].set()
-                            else:
-                                if claimed_f is not None:
-                                    try:
-                                        _abort_executor(claimed_f[0], kill_tree=claimed_f[1])
-                                    finally:
-                                        claimed_f[2].set()
+                                    for fut in finished_f:
+                                        out_name = pending_f.pop(fut)
+                                        if self._cancel_event.is_set():
+                                            cancelled_f = True
+                                            break
+                                        name_done, finfo = fut.result()
+                                        manifest["fmvs"][name_done] = finfo
+                                        fmvs_converted += 1
+                                        fmv_newly += 1
+                                        el_f = time.monotonic() - fmv_start
+                                        rate_f = fmv_newly / max(el_f, 0.01)
+                                        eta_f = int(round((len(fmv_jobs) - fmv_newly) / max(rate_f, 0.001)))
+                                        pct = 76.0 + 17.0 * (fmvs_converted / max(total_fmv, 1))
+                                        self._update(
+                                            progress=round(pct, 1),
+                                            current_file=f"FMV/{out_name}",
+                                            done_count=fmvs_converted,
+                                            total_count=total_fmv,
+                                            eta_seconds=eta_f,
+                                            log=(
+                                                f"Encoded FMV/{name_done} ({finfo['frames']} frames, "
+                                                f"{finfo['total_bytes'] / (1024 * 1024):.2f} MiB)"
+                                            ),
+                                        )
+                                        if not self._cancel_event.is_set():
+                                            nxt_f = next(fmv_iter, None)
+                                            if nxt_f is not None:
+                                                pending_f[ex_f.submit(_convert_fmv_worker, nxt_f)] = Path(
+                                                    nxt_f["dst"]
+                                                ).name
+                                    if cancelled_f:
+                                        break
+                                if not cancelled_f:
+                                    completed_f = True
+                            finally:
+                                if fmv_newly > 0:
+                                    _write_manifest_safe(out_dir, manifest)
+                                claimed_f = self._claim_pool(ex_f)
+                                if completed_f:
+                                    if claimed_f is not None:
+                                        try:
+                                            claimed_f[0].shutdown(wait=True, cancel_futures=False)
+                                        finally:
+                                            claimed_f[2].set()
                                 else:
-                                    abort_done_f.wait(timeout=2.0)
-                        if cancelled_f:
-                            raise _CancelledError()
+                                    if claimed_f is not None:
+                                        try:
+                                            _abort_executor(claimed_f[0], kill_tree=claimed_f[1])
+                                        finally:
+                                            claimed_f[2].set()
+                                    else:
+                                        abort_done_f.wait(timeout=2.0)
+                            if cancelled_f:
+                                raise _CancelledError()
+                _write_manifest_safe(out_dir, manifest)
             else:
                 self._update(
                     stage="fmv",
@@ -1500,7 +1796,9 @@ class BuildManager:
                     "update_only": False,
                     "output_dir": str(out_dir),
                     "archives_converted": done_arch,
+                    "archives_cached": archives_cached,
                     "fmvs_converted": fmvs_converted,
+                    "fmvs_cached": fmvs_cached,
                     "configs_written": written_cfgs,
                     "elapsed_seconds": elapsed,
                     "preset": preset_name,
@@ -1509,7 +1807,8 @@ class BuildManager:
                 },
                 log=(
                     f"Build complete in {elapsed:.1f}s! "
-                    f"Archives: {done_arch}, FMVs: {fmvs_converted}, Configs: {len(written_cfgs)}."
+                    f"Archives: {done_arch} (cached: {archives_cached}), "
+                    f"FMVs: {fmvs_converted} (cached: {fmvs_cached}), Configs: {len(written_cfgs)}."
                 ),
             )
         except _CancelledError:

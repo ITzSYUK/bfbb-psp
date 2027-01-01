@@ -1,0 +1,110 @@
+name: Release Build
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 1.0.2)"
+        required: true
+        default: "1.0.2"
+
+permissions:
+  contents: write
+
+jobs:
+  build-portable:
+    name: Build EBOOT.PBP & Portable Release ZIP
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Resolve release version
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ inputs.version }}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Resolved release version: $VERSION"
+
+      - name: Cache pinned bfbb-zcanann
+        id: cache-zcanann
+        uses: actions/cache@v4
+        with:
+          path: external/bfbb-zcanann
+          key: bfbb-zcanann-198538632041411d4f6f3adf708166b2cbd09435
+
+      - name: Fetch pinned bfbb-zcanann
+        if: steps.cache-zcanann.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p external
+          git clone --filter=blob:none --no-checkout https://github.com/zcanann/bfbb.git external/bfbb-zcanann
+          git -C external/bfbb-zcanann checkout --detach 198538632041411d4f6f3adf708166b2cbd09435
+
+      - name: Cache PSPDEV v20261001
+        id: cache-pspdev
+        uses: actions/cache@v4
+        with:
+          path: external/toolchains/v20261001
+          key: pspdev-v20261001-ubuntu-x86_64
+
+      - name: Install / link PSPDEV v20261001
+        run: python3 tools/setup_pspdev.py --install
+
+      - name: Build release EBOOT.PBP (198/198 TU)
+        run: python3 tools/build_port.py --mode release
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -q
+
+      - name: Package portable release ZIP
+        run: |
+          VERSION="${{ steps.ver.outputs.version }}"
+          python3 tools/package_release.py \
+            --version "$VERSION" \
+            --tag portable \
+            --eboot build/psp/port/release/EBOOT.PBP
+          mkdir -p dist
+          cp "build/release/bfbb-psp-release-${VERSION}-portable.zip" dist/
+          cp "build/psp/port/release/EBOOT.PBP" dist/
+          (cd dist && sha256sum "bfbb-psp-release-${VERSION}-portable.zip" "EBOOT.PBP" > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: bfbb-psp-release-${{ steps.ver.outputs.version }}
+          path: dist/*
+
+      - name: Create draft GitHub Release (on tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${{ steps.ver.outputs.version }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              "dist/bfbb-psp-release-${VERSION}-portable.zip" \
+              "dist/EBOOT.PBP" \
+              "dist/SHA256SUMS.txt" --clobber
+          else
+            gh release create "$TAG" \
+              "dist/bfbb-psp-release-${VERSION}-portable.zip" \
+              "dist/EBOOT.PBP" \
+              "dist/SHA256SUMS.txt" \
+              --draft \
+              --title "BFBB PSP ${TAG}" \
+              --generate-notes
+          fi
