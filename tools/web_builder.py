@@ -360,7 +360,9 @@ def detect_drives() -> list[dict[str, Any]]:
                 if parent_dir.is_dir():
                     try:
                         for sub in sorted(parent_dir.iterdir()):
-                            if sub.is_dir() and not (sub / "PSP" / "GAME").is_dir():
+                            # Descend into per-user container dirs (/media/<user>, /run/media/<user>)
+                            # that are NOT themselves mountpoints.
+                            if sub.is_dir() and not os.path.ismount(sub):
                                 scan_roots.append(sub)
                     except OSError:
                         pass
@@ -381,10 +383,9 @@ def detect_drives() -> list[dict[str, Any]]:
                             continue
                     except OSError:
                         continue
-                # Skip user-container dirs under /media or /run/media when their children are scanned.
-                if parent in (Path("/media"), Path("/run/media")) and not (child / "PSP" / "GAME").is_dir():
-                    if child in scan_roots:
-                        continue
+                # Skip non-mountpoint user container dirs under /media or /run/media.
+                if parent in (Path("/media"), Path("/run/media")) and not os.path.ismount(child):
+                    continue
                 key = str(child)
                 if key in seen:
                     continue
