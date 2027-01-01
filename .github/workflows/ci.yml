@@ -52,11 +52,22 @@ jobs:
 
           tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
           forbidden_ext = (".iso", ".gcm", ".dol", ".hip", ".hop", ".pmj", ".pss", ".bik", ".pbp")
-          forbidden_dirs = ("rwsdk/", "dolphin/", "bink/")
+          forbidden_prefixes = (
+              "rwsdk/",
+              "dolphin/",
+              "bink/",
+              "src/rwsdk/",
+              "src/dolphin/",
+              "src/bink/",
+              "include/rwsdk/",
+              "include/dolphin/",
+              "include/bink/",
+              "external/",
+          )
           bad = [
               p for p in tracked
               if p.lower().endswith(forbidden_ext)
-              or any(d in p.lower() for d in forbidden_dirs)
+              or p.lower().startswith(forbidden_prefixes)
           ]
           assert not bad, f"Forbidden tracked files found: {bad}"
 
