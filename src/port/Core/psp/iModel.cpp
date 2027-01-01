@@ -954,9 +954,16 @@ U32 iModelNormalEval(xVec3* out, const RpAtomic& m, const RwMatrixTag* mat, size
     if (!out || !m.geometry || !m.geometry->morphTarget) return 0;
     RpGeometry* geom = m.geometry;
     U32 total = (U32)geom->numVertices;
-    if (index >= total) return 0;
-    U32 count = (size <= 0 || index + (U32)size > total) ? (total - (U32)index) : (U32)size;
-    const xVec3* src = in ? in : (const xVec3*)geom->morphTarget[0].normals;
+    const xVec3* src = in;
+    if (!src)
+    {
+        if (index >= total) return 0;
+        S32 max_size = (S32)(total - (U32)index);
+        if (size < 0 || size > max_size) size = max_size;
+        src = (const xVec3*)geom->morphTarget[0].normals;
+    }
+    if (size <= 0) return 0;
+    U32 count = (U32)size;
     if (!src)
     {
         for (U32 i = 0; i < count; ++i)

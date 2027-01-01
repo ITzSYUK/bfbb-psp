@@ -157,7 +157,8 @@ static void isnd_clear_all_voices()
     psp_audio_clear();
     for (U32 i = 0; i < XSND_VOICE_COUNT && i < 64; ++i)
     {
-        gSnd.voice[i].flags &= ~1U;
+        gSnd.voice[i].sndID = 0;
+        gSnd.voice[i].flags = 0;
         gSnd.voice[i].lock_owner = 0;
         s_voice_expire_us[i] = 0;
         s_voice_pause_us[i] = 0;
@@ -264,11 +265,13 @@ void iSndStop(U32 snd)
         {
             if (s_sound_trace && (gSnd.voice[i].flags & 1U))
                 platform_log("SoundTrace: stop slot=%u id=%08X handle=%u", i, gSnd.voice[i].assetID, snd);
-            gSnd.voice[i].flags &= ~1U;
+            gSnd.voice[i].sndID = 0;
+            gSnd.voice[i].flags = 0;
             s_voice_expire_us[i] = 0;
             s_voice_pause_us[i] = 0;
             s_real_voice[i] = false;
             s_params_valid[i] = false;
+            s_pause_valid[i] = false;
             psp_audio_stop(i);
         }
     }
@@ -505,8 +508,9 @@ S32 iSndPlay(xSndVoiceInfo* vp)
         if (good) {
             s_last_pause[idx] = voice_paused((U32)idx); s_pause_valid[idx] = true;
             s_real_voice[idx] = true; s_voice_expire_us[idx] = 0; sound_params(idx);
+            return vp->sndID ? (S32)vp->sndID : 1;
         }
-        return good;
+        return 0;
     }
     // Give dialog/stream lines their real jaw-synced duration (when JAW data exists) so
     // zTalkBox and zEntPlayerSpeakStart stay synchronized with lip animation; pressing X
@@ -529,7 +533,7 @@ S32 iSndPlay(xSndVoiceInfo* vp)
         }
     }
     s_voice_expire_us[idx] = platform_time_us() + dur_us;
-    return 1;
+    return vp->sndID ? (S32)vp->sndID : 1;
 }
 
 S32 iSndPrepStream(xSndVoiceInfo*) { return 1; }
@@ -560,5 +564,10 @@ void iSndSetExternalCallback(iSndExternalCallback) {}
 void iSndSuspend() { psp_cutscene_clock_reset(); psp_audio_suspend(true); }
 void iSndResume() { psp_cutscene_clock_reset(); psp_audio_suspend(false); }
 F32 iSndGetVol(U32 snd)
-{ for (U32 i = 0; i < XSND_VOICE_COUNT; ++i) if (gSnd.voice[i].sndID == snd) return gSnd.voice[i].vol; return 0.0f; }
+{
+    if (snd == 0) return 0.0f;
+    for (U32 i = 0; i < XSND_VOICE_COUNT; ++i)
+        if ((gSnd.voice[i].flags & 1U) && gSnd.voice[i].sndID == snd) return gSnd.voice[i].vol;
+    return 0.0f;
+}
 

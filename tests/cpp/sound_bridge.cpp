@@ -175,19 +175,20 @@ int main()
     assert(((U32*)info)[2]==22050 && ((U32*)info)[25]==1);
     xSndVoiceInfo& v=gSnd.voice[0];
     v.assetID=123;v.sndID=456;v.flags=5;v.vol=1;v.sample_rate=22050;v.category=SND_CAT_DIALOG;v.priority=121;
-    assert(iSndPlay(&v));
+    assert(iSndPlay(&v) == 456);
+    assert(fabsf(iSndGetVol(456) - 1.0f) < 0.0001f);
     assert(opened_offset==123*32+7 && !strcmp(opened_path,"HB/HB02.HOP"));
     assert(s_real_voice[0] && active[0]);
     assert(opened_priority==121 && opened_protected);
-    v.category=SND_CAT_GAME; assert(iSndPlay(&v)); assert(opened_protected);
+    v.category=SND_CAT_GAME; assert(iSndPlay(&v) == 456); assert(opened_protected);
     assert(opened_priority >= 220);
     // Out-of-range 3D game SFX start at priority 0 so they cannot evict audible voices.
     v.flags=9; v.priority=128; v.innerRadius2=100; v.outerRadius2=10000;
     gSnd.pos.x=gSnd.pos.y=gSnd.pos.z=0; v.playPos.x=200; v.playPos.y=0; v.playPos.z=0;
-    assert(iSndPlay(&v)); assert(!opened_protected && opened_priority==0);
+    assert(iSndPlay(&v) == 456); assert(!opened_protected && opened_priority==0);
     v.flags=5; v.priority=121;
-    v.category=SND_CAT_MUSIC; assert(iSndPlay(&v)); assert(opened_protected);
-    v.category=SND_CAT_CUTSCENE; assert(iSndPlay(&v)); assert(opened_protected);
+    v.category=SND_CAT_MUSIC; assert(iSndPlay(&v) == 456); assert(opened_protected);
+    v.category=SND_CAT_CUTSCENE; assert(iSndPlay(&v) == 456); assert(opened_protected);
     v.category=SND_CAT_DIALOG;
     v.parentID=789; assert(iSndIsPlaying(0,789)); assert(!iSndIsPlaying(0,790));
     iSndPause(456,1);assert(paused[0]);
@@ -196,7 +197,7 @@ int main()
     // Cutscene priming/bad-read sentinel must stop decoder time, independent of
     // user/CD pause. Releasing either pause must not release another owner.
     v.category=SND_CAT_CUTSCENE; v.pitch=-99999.0f;
-    assert(iSndPlay(&v));assert(paused[0]);
+    assert(iSndPlay(&v) == 456);assert(paused[0]);
     iSndUpdate();assert(paused[0] && params_ratio==0.5f);
     iSndPause(456,1);iSndSetPitch(456,0);assert(paused[0]);
     iSndPause(456,0);assert(!paused[0]);
@@ -205,11 +206,23 @@ int main()
     iSndSetPitch(456,12);assert(params_ratio==1.0f);
     iSndSetPitch(456,0);v.category=SND_CAT_DIALOG;
     active[0]=false;iSndUpdate();assert(!(v.flags&1));
+    assert(iSndGetVol(456) == 0.0f);
+    // Explicit iSndStop clears sndID and flags (preserving lock_owner) so stale
+    // handles cannot query or mutate the stopped slot.
+    v.flags=5; v.sndID=456; v.vol=0.8f; v.lock_owner=0xBEEF;
+    assert(iSndPlay(&v) == 456);
+    assert(fabsf(iSndGetVol(456) - 0.8f) < 0.0001f);
+    iSndStop(456);
+    assert(v.sndID == 0 && v.flags == 0 && v.lock_owner == 0xBEEF && !active[0]);
+    assert(iSndGetVol(456) == 0.0f && iSndGetVol(0) == 0.0f);
+    iSndSetVol(456, 0.25f);
+    assert(fabsf(v.vol - 0.8f) < 0.0001f);
+    v.lock_owner = 0; v.sndID = 456;
     actual=false;v.flags=5;now=1000;
-    assert(iSndPlay(&v));assert(!s_real_voice[0]);
+    assert(iSndPlay(&v) == 456);assert(!s_real_voice[0]);
     iSndPause(456,1);now=4000000;iSndUpdate();assert(v.flags&1);
     iSndPause(456,0);now+=3000000;iSndUpdate();assert(!(v.flags&1));
-    v.flags=5;assert(iSndPlay(&v));iSndSceneExit();assert(!(v.flags&1));
+    v.flags=5;assert(iSndPlay(&v) == 456);iSndSceneExit();assert(v.flags==0 && v.sndID==0);
     assert(!active[0] && s_voice_expire_us[0]==0 && s_voice_pause_us[0]==0);
     iSndExit();
 }
